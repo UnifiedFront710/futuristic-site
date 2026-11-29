@@ -1,5 +1,6 @@
 // The hub: Central Plaza + the Grand Concourse lined with towers and doors.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { baseWorld, bakeEnvironment, emissive, addFloorGlow } from './common.js';
 import { buildingMaterial, hologramMaterial, energyDoorMaterial, flowLineMaterial, ringDecalMaterial, beamMaterial, MOON_DIR } from '../engine/shaders.js';
 import { panelFloor, glowTexture, signTexture, pbrSet, facades } from '../engine/textures.js';
@@ -8,7 +9,7 @@ export const DOORS = [
   { id: 'command', side: -1, slot: 0, title: 'COMMAND NEXUS', sub: 'Messages · Comms', color: 0x35e0ff, world: 'command' },
   { id: 'news', side: 1, slot: 0, title: 'PRISM NEWSROOM', sub: 'World · USA · Markets', color: 0xff4fd8, world: 'news' },
   { id: 's3', side: -1, slot: 1, title: 'THE LOFT', sub: 'Residence · Sector 03', color: 0xffb36b, world: 'loft' },
-  { id: 's4', side: 1, slot: 1, title: 'SECTOR 04', sub: 'Sealed · coming soon', color: 0xffb36b },
+  { id: 's4', side: 1, slot: 1, title: 'THE FOUNDRY', sub: 'Workshop · Sector 04', color: 0xffb36b, world: 'foundry', factory: true },
   { id: 's5', side: -1, slot: 2, title: 'SECTOR 05', sub: 'Sealed · coming soon', color: 0x4dffa6 },
   { id: 's6', side: 1, slot: 2, title: 'SECTOR 06', sub: 'Sealed · coming soon', color: 0x35e0ff },
   { id: 's7', side: -1, slot: 3, title: 'SECTOR 07', sub: 'Sealed · coming soon', color: 0xff4fd8 },
@@ -149,8 +150,11 @@ export function createHub(ctx) {
     const g = new THREE.Group(); S.add(g);
     const mat = mats[i % mats.length];   // one look per building
     const H = 60 + ((i * 37) % 70), W = 32, D = 40;
-    // main tower with setbacks
     const add = (geo, m, x, y, zz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, zz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    let doorMat;
+    if (d.factory) doorMat = buildFactory(ctx, w, g, d, z, sx, add);
+    else {
+    // main tower with setbacks
     add(new THREE.BoxGeometry(D, H, W), mat, sx * (FRONT + D / 2), H / 2, z);
     add(new THREE.BoxGeometry(D * 0.7, H * 0.45, W * 0.75), mat, sx * (FRONT + D * 0.6), H + H * 0.225, z + 2);
     add(new THREE.BoxGeometry(D * 0.35, H * 0.3, W * 0.4), mat, sx * (FRONT + D * 0.7), H * 1.45 + H * 0.15, z - 3);
@@ -177,16 +181,17 @@ export function createHub(ctx) {
     add(new THREE.BoxGeometry(7.6, 0.06, 0.12), emissive(d.color, 6), sx * (FRONT - 4), 12.3, z - 6.8);
     add(new THREE.BoxGeometry(7.6, 0.06, 0.12), emissive(d.color, 6), sx * (FRONT - 4), 12.3, z + 6.8);
     for (const off of [-6.4, 6.4]) { add(new THREE.CylinderGeometry(0.28, 0.4, 12.4, 16), darkMetal, sx * (FRONT - 7.4), 6.2, z + off); w.colliders.push({ type: 'circle', x: sx * (FRONT - 7.4), z: z + off, r: 0.45 }); }
-    const doorMat = energyDoorMaterial(time, { color: d.color, locked: !active });
+    doorMat = energyDoorMaterial(time, { color: d.color, locked: !active });
     const door = new THREE.Mesh(new THREE.PlaneGeometry(9, 11), doorMat); door.position.set(sx * (FRONT - 1.25), 5.5, z); door.rotation.y = Math.PI / 2; g.add(door);
+    }
     // holographic sign floating above the canopy
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.5), hologramMaterial(time, { color: d.color, map: signTexture(d.title, d.sub, { accent: '#' + new THREE.Color(d.color).getHexString() }), intensity: 2.6 }));
-    sign.position.set(sx * (FRONT - 3), 15.5, z); sign.rotation.y = -sx * Math.PI / 2; g.add(sign);
+    sign.position.set(sx * (FRONT - (d.factory ? 1.5 : 3)), d.factory ? 16.6 : 15.5, z); sign.rotation.y = -sx * Math.PI / 2; g.add(sign);
     addFloorGlow(S, glow, sx * (FRONT - 3), z, 14, d.color, active ? 0.6 : 0.3);
     if (active) { const pl = new THREE.PointLight(d.color, 140, 26, 2); pl.position.set(sx * (FRONT - 4), 6, z); S.add(pl); }
-    w.colliders.push({ type: 'box', minX: sx > 0 ? FRONT - 1.4 : -FRONT - D, maxX: sx > 0 ? FRONT + D : -FRONT + 1.4, minZ: z - W / 2, maxZ: z + W / 2 });
+    w.colliders.push({ type: 'box', minX: sx > 0 ? FRONT - (d.factory ? 0.3 : 1.4) : -FRONT - D, maxX: sx > 0 ? FRONT + D : -FRONT + (d.factory ? 0.3 : 1.4), minZ: z - W / 2, maxZ: z + W / 2 });
     // interactable
-    const at = new THREE.Vector3(sx * (FRONT - 2.5), 1.7, z);
+    const at = new THREE.Vector3(sx * (FRONT - (d.factory ? 1.5 : 2.5)), 1.7, z);
     w.interactables.push({ pos: at, radius: 6, label: active ? `Enter ${titleCase(d.title)}` : `${titleCase(d.title)} · sealed`, locked: !active, action: active ? { type: 'goto', world: d.world, spawn: 'entry' } : { type: 'toast', text: 'This sector is sealed. New spaces are coming soon.' }, door: doorMat });
     w.spawns[`door-${d.id}`] = { pos: [sx * (FRONT - 6), 0, z], yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2 };
     w.doors[d.id] = doorMat;
@@ -271,6 +276,65 @@ export function createHub(ctx) {
 
   bakeEnvironment(ctx, w);
   return w;
+}
+
+/* ---------- a real brick factory, assembled from the modular facade kit ---------- */
+// Kit modules are 3 m wide, built in Blender with their front facing -Y; they load lazily.
+function buildFactory(ctx, w, g, d, z, sx, add) {
+  const FC = facades(), D = 40, W = 33, H = 13.3, N = 11;
+  const body = buildingMaterial(ctx.time, { color: 0x1a1210, metalness: 0.1, roughness: 0.8, lit: 0.35, win: [3, 3], band: 0, facade: FC.oldBrick.set, facadeScale: FC.oldBrick.scale, washTop: 10, warm: 0xffb066 });
+  add(new THREE.BoxGeometry(D - 0.5, H + 0.4, W - 0.4), body, sx * (FRONT + 0.25 + (D - 0.5) / 2), (H + 0.4) / 2, z);       // the building behind the facade
+  add(new THREE.BoxGeometry(D - 2, 2.2, W - 3), body, sx * (FRONT + D / 2 + 2), H + 1.5, z);                                 // rooftop plant room
+  const roofLight = new THREE.PointLight(0xffb066, 90, 22, 2); roofLight.position.set(sx * (FRONT - 3), 4, z); w.scene.add(roofLight);
+  // energy door fitted inside the garage opening
+  const doorMat = energyDoorMaterial(ctx.time, { color: d.color });
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 2.7), doorMat); door.position.set(sx * (FRONT - 0.05), 1.36, z); door.rotation.y = Math.PI / 2; g.add(door);
+
+  const winAlpha = new THREE.TextureLoader().load('assets/textures/factory_windows_alpha.png'); winAlpha.flipY = false;   // JPEG export dropped the window cut-outs
+  new GLTFLoader().load('assets/models/factory_kit.glb', (gl) => {
+    const mods = {};
+    gl.scene.traverse((o) => {
+      if (o.name.startsWith('kit_')) mods[o.name.slice(4)] = o;
+      if (o.isMesh) {
+        o.castShadow = o.receiveShadow = true;
+        const m = o.material;
+        if (m.name === 'modular_factory_facade_windows') { m.alphaMap = winAlpha; m.alphaTest = 0.5; m.transparent = false; m.side = THREE.DoubleSide; m.needsUpdate = true; }
+        if (m.name.includes('glass')) { m.transparent = false; m.color.set(0x0a0c10); m.roughness = 0.05; m.metalness = 0.3; m.emissive = new THREE.Color(0xffa860); m.emissiveIntensity = 0.35; }
+        else m.envMapIntensity = 0.5;
+      }
+    });
+    const rotY = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
+    // module k spans [z0 + 3k, z0 + 3k + 3] along the concourse
+    const z0 = z - (N * 3) / 2;
+    const place = (name, k, y, sy = 1) => {
+      const src = mods[name]; if (!src) return;
+      const o = src.clone(true); o.rotation.y = rotY; o.scale.y = sy;
+      o.position.set(sx * FRONT, y, sx > 0 ? z0 + 3 * (k + 1) : z0 + 3 * k); g.add(o);
+    };
+    const garageK = [4, 5, 6];
+    for (let k = 0; k < N; k++) {
+      const atGarage = garageK.includes(k);
+      if (!atGarage) { place('base', k, 0); place('dado', k, 0.75); place(k % 2 ? 'wall_win' : 'wall', k, 1.3); }
+      else place('wall', k, 3.0, 1.3 / 3);                                                     // fills above the garage
+      for (let r = 1; r < 4; r++) place(r === 3 ? 'wall_tall2' : 'wall_tall', k, 1.3 + 3 * r);
+      place('cornice', k, 4.3); place('cornice', k, H); place('crown', k, H + 0.15);
+    }
+    place('garage', 6, 0);
+    // piers on every module boundary
+    for (let k = 0; k <= N; k++) {
+      const zz = z0 + 3 * k, o = (n, y, sy = 1) => { const p = mods[n]?.clone(true); if (!p) return; p.rotation.y = rotY; p.scale.y = sy; p.position.set(sx * FRONT, y, zz); g.add(p); };
+      if (k >= 4 && k <= 7) { o('pier', 3.0, 1.3 / 3); } else o('pier', 1.3);
+      for (let r = 1; r < 4; r++) o('pier', 1.3 + 3 * r);
+    }
+    // industrial wall lamps across the ground floor
+    new GLTFLoader().load('assets/models/industrial_wall_lamp.glb', (lg) => {
+      for (const k of [1, 3, 8, 10]) {
+        const l = lg.scene.clone(true); l.rotation.y = -sx * Math.PI / 2 + Math.PI; l.position.set(sx * (FRONT - 0.05), 3.4, z0 + 3 * k); l.scale.setScalar(1.6); g.add(l);
+        l.traverse((c) => { if (c.isMesh && /glass|bulb|light/i.test(c.material?.name || '')) { c.material = c.material.clone(); c.material.emissive = new THREE.Color(0xffc080); c.material.emissiveIntensity = 4; } });
+      }
+    });
+  });
+  return doorMat;
 }
 
 function titleCase(s) { return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()); }

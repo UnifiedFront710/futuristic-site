@@ -4,6 +4,7 @@ import { Player } from './engine/player.js';
 import { createHub } from './world/hub.js';
 import { createCommandCenter, createNewsroom } from './world/rooms.js';
 import { createLoft } from './world/loft.js';
+import { createFoundry } from './world/foundry.js';
 import { UI } from './ui/ui.js';
 import { store } from './data/store.js';
 
@@ -53,7 +54,7 @@ function boot(quality) {
   const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 2500);
   const ctx = { renderer, camera, quality, time: { value: 0 }, pmrem: new THREE.PMREMGenerator(renderer) };
 
-  const worlds = { hub: createHub(ctx), command: createCommandCenter(ctx), news: createNewsroom(ctx), loft: createLoft(ctx) };
+  const worlds = { hub: createHub(ctx), command: createCommandCenter(ctx), news: createNewsroom(ctx), loft: createLoft(ctx), foundry: createFoundry(ctx) };
   const post = createPost(renderer, worlds.hub.scene, camera, quality);
   post.bloom.strength = quality.bloom;
   const player = new Player(camera, canvas);
@@ -100,7 +101,7 @@ function boot(quality) {
     ctx.time.value = t;
     player.update(dt, current.colliders, current.bounds);
     current.update(t, dt, camera);
-    if (current === worlds.hub && player.pos.z < -80) worlds.loft.load();   // start fetching Loft furniture as you approach
+    if (current === worlds.hub && player.pos.z < -80) { worlds.loft.load(); worlds.foundry.load(); }   // start fetching furniture as you approach
 
     // what are we looking at / standing near?
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
