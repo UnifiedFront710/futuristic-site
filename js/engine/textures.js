@@ -124,3 +124,14 @@ export function liveCanvas(w, h) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return { canvas: cv, ctx: cv.getContext('2d'), texture: t };
 }
+
+/** Load a photo-scanned PBR texture set (from assets/textures). */
+export function pbrSet(name, repeatX, repeatY, aniso = 8) {
+  const L = new THREE.TextureLoader(), base = `assets/textures/${name}`;
+  const prep = (t, srgb) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeatX, repeatY); t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
+  return {
+    map: prep(L.load(`${base}_diff.jpg`), true),
+    normalMap: prep(L.load(`${base}_nor.png`), false),
+    roughnessMap: prep(L.load(`${base}_rough.jpg`), false),
+  };
+}

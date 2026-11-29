@@ -42,4 +42,4 @@ This is a prototype:
 
 ## Credits
 
-HDRIs from [Poly Haven](https://polyhaven.com) (CC0): Glass Passage, Glasshouse Interior, Meadow, Sundowner Overlook.
+HDRIs and textures from [Poly Haven](https://polyhaven.com) (CC0): Glass Passage, Glasshouse Interior, Meadow and Sundowner Overlook HDRIs; Cobblestone Embedded Asphalt, Rubber Tiles and Wooden Floor 01 textures.

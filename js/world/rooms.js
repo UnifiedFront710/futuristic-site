@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { baseWorld, bakeEnvironment, useHDRI, emissive, addFloorGlow } from './common.js';
 import { buildingMaterial, hologramMaterial, ringDecalMaterial, beamMaterial, energyDoorMaterial } from '../engine/shaders.js';
-import { panelFloor, wallPanels, glowTexture, liveCanvas } from '../engine/textures.js';
+import { panelFloor, wallPanels, glowTexture, liveCanvas, pbrSet } from '../engine/textures.js';
 import { drawMessages, drawStatus, drawNews, drawMarkets, drawTicker } from '../ui/screens.js';
 import { store } from '../data/store.js';
 import { NEWS } from '../data/news.js';
@@ -56,9 +56,8 @@ export function createCommandCenter(ctx) {
   const warm = new THREE.PointLight(0xff4fd8, 160, 28, 2); warm.position.set(0, 3, 12); S.add(warm);
 
   // floor
-  const t = panelFloor({ tiles: 4, base: [10, 14, 26], seed: 21, quality: quality.name });
-  for (const x of [t.map, t.normalMap, t.roughnessMap]) x.repeat.set(5, 5);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, metalness: 0.7, roughness: 0.4, envMapIntensity: 1.4 }));
+  const t = pbrSet('rubber_tiles', 14, 14);   // photo-scanned rubber floor tiles
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ ...t, color: 0x9aa6c8, metalness: 0.2, roughness: 0.8, envMapIntensity: 1.2 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
   const decal = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), ringDecalMaterial(time, { color: 0x35e0ff, color2: 0x8a7dff })); decal.rotation.x = -Math.PI / 2; decal.position.y = 0.02; S.add(decal);
 

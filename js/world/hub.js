@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { baseWorld, bakeEnvironment, emissive, addFloorGlow } from './common.js';
 import { buildingMaterial, hologramMaterial, energyDoorMaterial, flowLineMaterial, ringDecalMaterial, beamMaterial, MOON_DIR } from '../engine/shaders.js';
-import { panelFloor, glowTexture, signTexture } from '../engine/textures.js';
+import { panelFloor, glowTexture, signTexture, pbrSet } from '../engine/textures.js';
 
 export const DOORS = [
   { id: 'command', side: -1, slot: 0, title: 'COMMAND NEXUS', sub: 'Messages · Comms', color: 0x35e0ff, world: 'command' },
@@ -43,7 +43,11 @@ export function createHub(ctx) {
   for (const t of [tiles.map, tiles.normalMap, tiles.roughnessMap]) t.repeat.set(15, 37.5);
   const floorMat = new THREE.MeshStandardMaterial({ map: tiles.map, normalMap: tiles.normalMap, roughnessMap: tiles.roughnessMap, metalness: 0.55, roughness: 0.55, envMapIntensity: 1.2 });
   floorMat.normalScale.set(0.8, 0.8);
-  const plat = new THREE.Mesh(new THREE.BoxGeometry(120, 6, 300), floorMat);
+  // the concourse street: photo-scanned cobblestone, made rain-slick (low roughness) to catch the neon
+  const cob = pbrSet('cobblestone_embedded_asphalt', 50, 125);
+  const streetMat = new THREE.MeshStandardMaterial({ ...cob, color: 0xc4c8dc, metalness: 0.15, roughness: 0.42, envMapIntensity: 2.2 });
+  streetMat.normalScale.set(1.2, 1.2);
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(120, 6, 300), streetMat);
   plat.position.set(0, -3, -150); plat.receiveShadow = true; S.add(plat);
   // plaza disc extends past the platform toward the city edge
   const plazaMat = floorMat.clone(); plazaMat.map = tiles.map.clone(); plazaMat.map.repeat.set(10, 10); plazaMat.normalMap = tiles.normalMap.clone(); plazaMat.normalMap.repeat.set(10, 10);
