@@ -1,6 +1,6 @@
 // HTML overlays: comms terminal, news reader, prompts and toasts.
 import { store } from '../data/store.js';
-import { NEWS, CATS } from '../data/news.js';
+import { NEWS, CATS, FEED, feedLabel } from '../data/news.js';
 import { fmtTime } from './screens.js';
 
 const $ = (s) => document.querySelector(s);
@@ -98,9 +98,15 @@ export class UI {
   /* ----- news ----- */
   #newsCat(cat) {
     $('#news-title').textContent = CATS[cat];
+    const badge = document.querySelector('#newsreader .sample-badge'); badge.textContent = feedLabel(); badge.classList.toggle('live', FEED.live);
     document.querySelectorAll('#news-tabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.cat === cat));
     const ticks = cat === 'markets' ? `<div class="tickers">${NEWS.tickers.map((t) => `<div class="tick"><b>${esc(t.sym)}</b><div class="v">${t.v.toLocaleString()}</div><div class="${t.ch >= 0 ? 'up' : 'down'}">${t.ch >= 0 ? '▲' : '▼'} ${Math.abs(t.ch).toFixed(2)}%</div></div>`).join('')}</div>` : '';
-    $('#news-body').innerHTML = ticks + NEWS[cat].map((s) => `<article class="story"><div class="s-kicker">${esc(CATS[cat].toUpperCase())} · SAMPLE</div><h3>${esc(s.title.replace(/^Sample:\s*/, ''))}</h3><p>${esc(s.summary)}</p></article>`).join('');
+    const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : null);
+    $('#news-body').innerHTML = ticks + NEWS[cat].map((s) => {
+      const url = safeUrl(s.link);
+      const src = FEED.live ? esc(s.source || 'Source') : 'SAMPLE';
+      return `<article class="story"><div class="s-kicker">${esc(CATS[cat].toUpperCase())} · ${src}</div><h3>${esc(s.title.replace(/^Sample:\s*/, ''))}</h3><p>${esc(s.summary || '')}</p>${url ? `<a class="s-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Read the full story at ${esc(s.source || 'the source')} ↗</a>` : ''}</article>`;
+    }).join('');
   }
 
   /* ----- HUD bits ----- */

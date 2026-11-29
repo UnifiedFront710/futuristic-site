@@ -38,7 +38,7 @@ Then open http://localhost:8000.
 This is a prototype:
 
 - Messages are stored in the visitor's own browser. Real accounts and shared messaging are next (planned: Supabase).
-- News and market data are **sample placeholders**. A daily feed job is planned.
+- News: a GitHub Action (`.github/workflows/news.yml`) collects headlines from public RSS feeds (BBC News, NPR, CNBC) and delayed quotes (Stooq) into `data/news.json` every morning. Until it has run once, the Newsroom shows clearly labeled sample stories. Run it any time from the repo's **Actions** tab ("Daily newsroom update" → "Run workflow").
 
 ## Credits
 

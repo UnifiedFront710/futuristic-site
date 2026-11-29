@@ -58,25 +58,25 @@ export function drawStatus(lc, { me, unread, accent }) {
   lc.texture.needsUpdate = true;
 }
 
-export function drawNews(lc, { title, kicker, accent, items }) {
+export function drawNews(lc, { title, kicker, accent, items, live = false }) {
   const { canvas: cv, ctx: c } = lc; const w = cv.width, h = cv.height;
   let y = frame(c, w, h, title, kicker, accent);
-  c.fillStyle = '#ffcf6a'; c.font = `700 ${h * 0.028}px ${F.d}`; c.textAlign = 'right'; c.fillText('SAMPLE FEED', w - 48, 46); c.textAlign = 'left';
+  c.fillStyle = '#ffcf6a'; c.font = `700 ${h * 0.028}px ${F.d}`; c.textAlign = 'right'; c.fillStyle = live ? '#4dffa6' : '#ffcf6a'; c.fillText(live ? 'LIVE' : 'SAMPLE FEED', w - 48, 46); c.textAlign = 'left';
   const [lead, ...rest] = items;
   if (lead) {
-    c.fillStyle = '#fff'; c.font = `700 ${h * 0.062}px ${F.b}`; y = wrap(c, lead.title, 48, y + 6, w - 96, h * 0.07, 2);
+    c.fillStyle = '#fff'; c.font = `700 ${h * 0.062}px ${F.b}`; y = wrap(c, lead.title.replace(/^Sample:\s*/, ''), 48, y + 6, w - 96, h * 0.07, 2);
     c.fillStyle = '#9fb7d6'; c.font = `500 ${h * 0.04}px ${F.b}`; y = wrap(c, lead.summary, 48, y + 4, w - 96, h * 0.05, 2) + 14;
   }
   c.fillStyle = accent; c.fillRect(48, y, w - 96, 2); y += 22;
   c.font = `600 ${h * 0.042}px ${F.b}`;
-  for (const it of rest) { if (y > h - 80) break; c.fillStyle = accent; c.fillRect(48, y + h * 0.018, 10, 10); c.fillStyle = '#e8f6ff'; y = wrap(c, it.title, 72, y, w - 130, h * 0.05, 1) + 10; }
+  for (const it of rest) { if (y > h - 80) break; c.fillStyle = accent; c.fillRect(48, y + h * 0.018, 10, 10); c.fillStyle = '#e8f6ff'; y = wrap(c, it.title.replace(/^Sample:\s*/, ''), 72, y, w - 130, h * 0.05, 1) + 10; }
   lc.texture.needsUpdate = true;
 }
 
-export function drawMarkets(lc, { tickers, accent, t = 0 }) {
+export function drawMarkets(lc, { tickers, accent, t = 0, live = false }) {
   const { canvas: cv, ctx: c } = lc; const w = cv.width, h = cv.height;
   let y = frame(c, w, h, 'MARKETS', 'PRISM · FINANCE', accent);
-  c.fillStyle = '#ffcf6a'; c.font = `700 ${h * 0.028}px ${F.d}`; c.textAlign = 'right'; c.fillText('SAMPLE DATA', w - 48, 46); c.textAlign = 'left';
+  c.fillStyle = '#ffcf6a'; c.font = `700 ${h * 0.028}px ${F.d}`; c.textAlign = 'right'; c.fillStyle = live ? '#4dffa6' : '#ffcf6a'; c.fillText(live ? 'DELAYED QUOTES' : 'SAMPLE DATA', w - 48, 46); c.textAlign = 'left';
   // chart
   const cx = 48, cw = w * 0.58, ch = h - y - 70, cy = y + 10;
   c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 1;

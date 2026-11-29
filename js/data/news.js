@@ -32,3 +32,21 @@ export const NEWS = {
   ],
 };
 export const CATS = { world: 'World', usa: 'USA', markets: 'Markets' };
+
+/** Live headlines: written daily by .github/workflows/news.yml into data/news.json. */
+export const FEED = { live: false, updated: null };
+export async function loadLiveNews() {
+  try {
+    const r = await fetch('data/news.json', { cache: 'no-cache' }); if (!r.ok) return false;
+    const d = await r.json();
+    if (!d?.live || !(d.world?.length || d.usa?.length || d.markets?.length)) return false;
+    for (const k of ['world', 'usa', 'markets']) if (d[k]?.length) NEWS[k] = d[k];
+    if (d.tickers?.length) NEWS.tickers = d.tickers;
+    FEED.live = true; FEED.updated = d.updated; return true;
+  } catch { return false; }
+}
+export function feedLabel() {
+  if (!FEED.live) return 'SAMPLE FEED · live news coming soon';
+  const dt = new Date(FEED.updated);
+  return `LIVE · updated ${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}

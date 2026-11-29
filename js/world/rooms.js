@@ -5,7 +5,7 @@ import { buildingMaterial, hologramMaterial, ringDecalMaterial, beamMaterial, en
 import { panelFloor, wallPanels, glowTexture, liveCanvas, pbrSet } from '../engine/textures.js';
 import { drawMessages, drawStatus, drawNews, drawMarkets, drawTicker } from '../ui/screens.js';
 import { store } from '../data/store.js';
-import { NEWS } from '../data/news.js';
+import { NEWS, FEED, loadLiveNews } from '../data/news.js';
 
 const flipU = (geo) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); return geo; };
 
@@ -162,9 +162,9 @@ export function createNewsroom(ctx) {
   mk(usaLC, { w: 16, h: 8, color: 0xff4fd8 }, new THREE.Vector3(-X + 0.5, 7, 0), Math.PI / 2);
   mk(mktLC, { w: 16, h: 8, color: 0x4dffa6 }, new THREE.Vector3(X - 0.5, 7, 0), -Math.PI / 2);
   const draw = () => {
-    drawNews(worldLC, { title: 'WORLD', kicker: 'PRISM · GLOBAL DESK', accent: '#6fd8ff', items: NEWS.world });
-    drawNews(usaLC, { title: 'USA', kicker: 'PRISM · NATIONAL DESK', accent: '#ff4fd8', items: NEWS.usa });
-    drawMarkets(mktLC, { tickers: NEWS.tickers, accent: '#4dffa6' });
+    drawNews(worldLC, { title: 'WORLD', kicker: 'PRISM · GLOBAL DESK', accent: '#6fd8ff', items: NEWS.world, live: FEED.live });
+    drawNews(usaLC, { title: 'USA', kicker: 'PRISM · NATIONAL DESK', accent: '#ff4fd8', items: NEWS.usa, live: FEED.live });
+    drawMarkets(mktLC, { tickers: NEWS.tickers, accent: '#4dffa6', live: FEED.live });
     drawTicker(tickLC, { tickers: NEWS.tickers, headlines: [...NEWS.world, ...NEWS.usa].map((n) => n.title) });
   };
   // ticker band around the room
@@ -175,7 +175,7 @@ export function createNewsroom(ctx) {
     const m = new THREE.Mesh(geo, tickMat); m.position.set(x, 14.2, z); m.rotation.y = ry; S.add(m);
   }
   w.updaters.push((tt) => { tickLC.texture.offset.x = tt * 0.04; });
-  draw(); document.fonts?.ready.then(draw);
+  draw(); document.fonts?.ready.then(draw); loadLiveNews().then((ok) => ok && draw());
 
   // anchor desk + holographic globe
   const desk = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.4, 1.1, 64, 1, false, -Math.PI * 0.45, Math.PI * 0.9), new THREE.MeshPhysicalMaterial({ color: 0x0b0a18, metalness: 0.85, roughness: 0.2, clearcoat: 1 }));

@@ -39,6 +39,7 @@ async function start() {
   const name = $('#callsign').value.trim().replace(/[^\w .-]/g, '').slice(0, 20) || 'Traveler';
   store.setMe(name);
   sound.start();   // audio may only begin after a click
+  document.activeElement?.blur?.();   // otherwise keys keep going to the callsign box
   const choice = $('#quality').value; try { localStorage.setItem('nexus.quality', choice); } catch {}
   if (app) { app.player.enabled = true; $('#start').hidden = true; $('#hud').hidden = false; if (!isTouch) app.player.lock(); return; }
   $('#enter').disabled = true; $('#loading').textContent = 'Building the city…';
@@ -121,7 +122,7 @@ function boot(quality) {
       const score = d - facing * 2; if (score < bestScore) { bestScore = score; best = it; }
     }
     focus = best;
-    ui.prompt(!ui.isOpen && player.enabled && focus ? focus.label : '', focus?.locked);
+    ui.prompt(!ui.isOpen && !transitioning && player.enabled && focus ? focus.label : '', focus?.locked);
     ui.location(current.locate(player.pos));
 
     post.render(t);
