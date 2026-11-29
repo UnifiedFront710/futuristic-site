@@ -11,7 +11,7 @@ const WIN = { w: 11, h: 3.4, y: 1.0 };   // the big north window
 
 export function createLoft(ctx) {
   const { time, quality } = ctx;
-  const w = baseWorld(ctx, { name: 'The Loft', fog: 0x0b0720, fogDensity: 0.0045, dust: { color: 0xffd9a8, count: 400, box: new THREE.Vector3(18, 6, 14) } });
+  const w = baseWorld(ctx, { name: 'The Loft', fog: 0x0b0720, fogDensity: 0.0045, dust: { color: 0x8a7050, size: 14, count: 300, box: new THREE.Vector3(18, 6, 14) } });
   const S = w.scene;
 
   /* ---------- shell: wood floor, brick walls, beamed ceiling ---------- */

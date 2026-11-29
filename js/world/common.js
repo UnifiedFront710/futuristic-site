@@ -17,7 +17,7 @@ export function baseWorld(ctx, { name, palette, fog = 0x0b0720, fogDensity = 0.0
     const p = new Float32Array(n * 3), s = new Float32Array(n);
     for (let i = 0; i < n; i++) { p[i * 3] = Math.random(); p[i * 3 + 1] = Math.random(); p[i * 3 + 2] = Math.random(); s[i] = Math.random(); }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(s, 1));
-    dustMat = dustMaterial(ctx.time, { color: dust.color, box: dust.box ?? new THREE.Vector3(70, 24, 70) });
+    dustMat = dustMaterial(ctx.time, { color: dust.color, size: dust.size ?? 60, box: dust.box ?? new THREE.Vector3(70, 24, 70) });
     const pts = new THREE.Points(g, dustMat); pts.frustumCulled = false; scene.add(pts);
   }
   w.update = (t, dt, cam) => {
