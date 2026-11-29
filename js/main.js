@@ -12,10 +12,10 @@ import { Sound } from './engine/audio.js';
 const sound = new Sound();
 
 const PRESETS = {
-  low:    { name: 'low',    pixelRatio: 0.75, shadows: false, shadowSize: 1024, smaa: false, particles: 0.3, skyline: 220, traffic: 40,  transmission: false, bloom: 0.5 },
-  medium: { name: 'medium', pixelRatio: 1,    shadows: true,  shadowSize: 1024, smaa: false, particles: 0.6, skyline: 420, traffic: 90,  transmission: false, bloom: 0.55 },
-  high:   { name: 'high',   pixelRatio: 1.5,  shadows: true,  shadowSize: 2048, smaa: true,  particles: 1,   skyline: 650, traffic: 150, transmission: true,  bloom: 0.6 },
-  ultra:  { name: 'ultra',  pixelRatio: 2,    shadows: true,  shadowSize: 4096, smaa: true,  particles: 1.4, skyline: 900, traffic: 220, transmission: true,  bloom: 0.65 },
+  low:    { name: 'low',    pixelRatio: 0.75, shadows: false, shadowSize: 1024, smaa: false, particles: 0.3, skyline: 220, traffic: 40,  transmission: false, bloom: 0.32 },
+  medium: { name: 'medium', pixelRatio: 1,    shadows: true,  shadowSize: 1024, smaa: false, particles: 0.6, skyline: 420, traffic: 90,  transmission: false, bloom: 0.36 },
+  high:   { name: 'high',   pixelRatio: 1.5,  shadows: true,  shadowSize: 2048, smaa: true,  particles: 1,   skyline: 650, traffic: 150, transmission: true,  bloom: 0.4 },
+  ultra:  { name: 'ultra',  pixelRatio: 2,    shadows: true,  shadowSize: 4096, smaa: true,  particles: 1.4, skyline: 900, traffic: 220, transmission: true,  bloom: 0.42 },
 };
 const $ = (s) => document.querySelector(s);
 const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches;

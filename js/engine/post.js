@@ -33,7 +33,7 @@ export function createPost(renderer, scene, camera, quality) {
   const composer = new EffectComposer(renderer);
   const render = new RenderPass(scene, camera);
   const size = renderer.getSize(new THREE.Vector2());
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.6, 0.4, 0.95);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.4, 0.35, 1.05);
   const output = new OutputPass();
   const cine = new ShaderPass(CinematicShader);
   composer.addPass(render); composer.addPass(bloom); composer.addPass(output);

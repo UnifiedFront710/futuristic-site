@@ -51,13 +51,14 @@ export function bakeEnvironment(ctx, world, panels = [[0x35e0ff, 6], [0xff4fd8, 
   env.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
 }
 
+export const NEON = 0.5;   // global brightness for neon/emissive trim (lower = subtler)
 export function emissive(color, intensity = 3, extra = {}) {
-  return new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, roughness: 0.4, metalness: 0, ...extra });
+  return new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity * NEON, roughness: 0.4, metalness: 0, ...extra });
 }
 
 export function addFloorGlow(scene, tex, x, z, size, color, opacity = 0.5) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({
-    map: tex, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
+    map: tex, color, transparent: true, opacity: opacity * 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.03, z); scene.add(m); return m;
 }
 

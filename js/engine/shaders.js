@@ -74,7 +74,7 @@ export function hologramMaterial(time, { color = 0x35e0ff, map = null, intensity
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: time, uColor: { value: new THREE.Color(color) }, uMap: { value: map }, uUseMap: { value: map ? 1 : 0 },
-      uIntensity: { value: intensity }, uOpacity: { value: opacity }, uScan: { value: scan },
+      uIntensity: { value: intensity * 0.7 }, uOpacity: { value: opacity }, uScan: { value: scan },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vW;
@@ -119,7 +119,7 @@ export function energyDoorMaterial(time, { color = 0x35e0ff, locked = false } = 
         float hex = smoothstep(0.08, 0.0, hexGrid(uv * vec2(6.0, 9.0)));
         float rise = smoothstep(0.1, 0.0, abs(fract(uv.y - uTime * 0.35) - 0.5) - 0.38);
         float a = 0.04 + n * 0.28 + (edgeX + edgeY) * 0.8 + hex * mix(0.1, 0.4, uLocked) + rise * 0.18;
-        vec3 col = mix(uColor, vec3(1.0), n * 0.25) * 1.3;
+        vec3 col = mix(uColor, vec3(1.0), n * 0.25) * 0.95;
         if (uLocked > 0.5) { col = mix(col, vec3(1.0, 0.15, 0.3) * 2.0, 0.55); a *= 0.8; }
         a *= (1.0 - uOpen * 0.85);
         gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
@@ -131,7 +131,7 @@ export function energyDoorMaterial(time, { color = 0x35e0ff, locked = false } = 
 export function flowLineMaterial(time, { color = 0x35e0ff, speed = 0.6, density = 18, base = 0.5, intensity = 4.0 } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uSpeed: { value: speed }, uDensity: { value: density }, uBase: { value: base }, uI: { value: intensity } },
+    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uSpeed: { value: speed }, uDensity: { value: density }, uBase: { value: base }, uI: { value: intensity * 0.5 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform float uTime, uSpeed, uDensity, uBase, uI; uniform vec3 uColor; varying vec2 vUv;
@@ -165,7 +165,7 @@ export function ringDecalMaterial(time, { color = 0x35e0ff, color2 = 0xff4fd8 } 
         float v = rings + ticks * 0.8 + wave;
         vec3 col = mix(uC1, uC2, smoothstep(0.2, 1.0, r) * (0.5 + 0.5 * sin(a + uTime * 0.3)));
         v *= step(r, 1.0);
-        gl_FragColor = vec4(col * v * 3.0, clamp(v, 0.0, 1.0));
+        gl_FragColor = vec4(col * v * 1.7, clamp(v, 0.0, 1.0));
       }`,
   });
 }
@@ -174,7 +174,7 @@ export function ringDecalMaterial(time, { color = 0x35e0ff, color2 = 0xff4fd8 } 
 export function beamMaterial(time, { color = 0x35e0ff, intensity = 1.5 } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uI: { value: intensity } },
+    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uI: { value: intensity * 0.7 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv; varying vec3 vN; varying vec3 vV;
       void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
@@ -221,7 +221,7 @@ export function dustMaterial(time, { color = 0x9fdcff, size = 60, box = new THRE
 //  - windows: steel frames; dark glass reflects the sky, lit rooms glow with blinds/curtains
 export function buildingMaterial(time, {
   color = 0x0c1222, metalness = 0.75, roughness = 0.32, win = [2.2, 3.6], lit = 0.38,
-  warm = 0xffc27a, cool = 0x6fd8ff, accent = 0xff4fd8, intensity = 1.6, band = 0.0, envMapIntensity = 1.0,
+  warm = 0xffc27a, cool = 0x6fd8ff, accent = 0xff4fd8, intensity = 1.3, band = 0.0, envMapIntensity = 1.0,
   facade = null, facadeScale = 2, facadeTint = 1.0,
   clad = null, cladTop = 12, cladScale = 2, washTop = null,
   shopTop = 0,   // > 0: the bottom shopTop meters become a row of shopfronts
@@ -306,7 +306,7 @@ export function buildingMaterial(time, {
           float letters = step(0.45, bh(floor(vec2(fx * 26.0, (yy - uShopTop) * 5.0)) + sid * 7.0)) * step(0.25, fx) * step(fx, 0.75);
           float signOn = step(0.25, bh(sid + 8.3)) * (0.85 + 0.15 * step(0.03, bh(vec2(sid.x, floor(uTime * 8.0)))));   // the odd flickering sign
           vec3 signCol = bh(sid + 2.2) < 0.5 ? uAccent : (bh(sid + 3.3) < 0.5 ? vec3(1.0, 0.45, 0.25) : vec3(1.0, 0.85, 0.5));
-          shopLight += signCol * letters * signZone * signOn * 3.0 + signCol * signZone * signOn * 0.12;
+          shopLight += signCol * letters * signZone * signOn * 1.8 + signCol * signZone * signOn * 0.12;
           // shops replace the regular window grid on this floor
           winMask = 0.0; frameMask = 0.0; sillMask = 0.0; on = 0.0;
         }
@@ -359,7 +359,7 @@ export function buildingMaterial(time, {
           }
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 1.8;
+        totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 0.9;
         totalEmissiveRadiance += wc * (1.0 - on) * winMask * inner * 0.035;   // a dim room behind unlit glass, not just a reflection
         totalEmissiveRadiance += shopLight;
         totalEmissiveRadiance += vec3(0.16, 0.165, 0.17) * shutter * 0.6 * (1.0 - smoothstep(0.0, uShopTop, vWP.y));   // streetlight on the shutters

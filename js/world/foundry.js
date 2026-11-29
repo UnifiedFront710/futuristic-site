@@ -13,7 +13,7 @@ export function createFoundry(ctx) {
   const S = w.scene, glow = glowTexture();
 
   /* ---------- shell ---------- */
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(X * 2, Z * 2), new THREE.MeshStandardMaterial({ ...pbrSet('square_floor_patern_01', X / 1.75, Z / 1.75), roughness: 0.75, envMapIntensity: 0.5 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(X * 2, Z * 2), new THREE.MeshStandardMaterial({ ...pbrSet('concrete_floor_worn_001', X * 2 / 3, Z * 2 / 3), roughness: 0.8, envMapIntensity: 0.5 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
   // oil stains / wet patches that catch the light
   for (let i = 0; i < 7; i++) { const p = new THREE.Mesh(new THREE.CircleGeometry(0.4 + Math.random() * 0.7, 24), new THREE.MeshStandardMaterial({ color: 0x0a0806, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false })); p.rotation.x = -Math.PI / 2; p.position.set((Math.random() - 0.5) * X * 1.6, 0.01, (Math.random() - 0.5) * Z * 1.6); S.add(p); }

@@ -45,9 +45,9 @@ export function createHub(ctx) {
   const floorMat = new THREE.MeshStandardMaterial({ map: tiles.map, normalMap: tiles.normalMap, roughnessMap: tiles.roughnessMap, metalness: 0.55, roughness: 0.55, envMapIntensity: 1.2 });
   floorMat.normalScale.set(0.8, 0.8);
   // the concourse street: photo-scanned cobblestone, made rain-slick (low roughness) to catch the neon
-  const cob = pbrSet('cobblestone_embedded_asphalt', 50, 125);
-  const streetMat = new THREE.MeshStandardMaterial({ ...cob, color: 0xc4c8dc, metalness: 0.15, roughness: 0.42, envMapIntensity: 2.2 });
-  streetMat.normalScale.set(1.2, 1.2);
+  // sidewalks: photo-scanned concrete pavement (1.8 m slabs), a little damp
+  const walk = pbrSet('concrete_pavement', 120 / 1.8, 300 / 1.8);
+  const streetMat = new THREE.MeshStandardMaterial({ ...walk, color: 0xa8acbc, metalness: 0.05, roughness: 0.55, envMapIntensity: 1.6 });
   const plat = new THREE.Mesh(new THREE.BoxGeometry(120, 6, 300), streetMat);
   plat.position.set(0, -3, -150); plat.receiveShadow = true; S.add(plat);
   // plaza disc extends past the platform toward the city edge
@@ -90,7 +90,7 @@ export function createHub(ctx) {
       dummy.position.set(Math.cos(a) * r, Math.sin(t * 0.7 + i) * 1.2, Math.sin(a) * r); dummy.rotation.set(t + i, t * 0.5 + i, 0); dummy.updateMatrix(); shards.setMatrixAt(i, dummy.matrix);
     }
     shards.instanceMatrix.needsUpdate = true;
-    crystalLight.intensity = 200 + Math.sin(t * 1.6) * 40;
+    crystalLight.intensity = 120 + Math.sin(t * 1.6) * 25;
   });
 
   /* ---------- picnic tables and plants around the plaza (your models) ---------- */
@@ -117,7 +117,9 @@ export function createHub(ctx) {
   }
 
   /* ---------- the Grand Concourse walkway ---------- */
-  const laneMat = new THREE.MeshStandardMaterial({ color: 0x05070e, metalness: 0.85, roughness: 0.12, envMapIntensity: 1.6 });
+  // the road: wet asphalt (3 m texture) that still mirrors the neon, just more softly
+  const asphalt = pbrSet('asphalt_02', 14 / 3, (-END_Z - PLAZA_R + 30) / 3);
+  const laneMat = new THREE.MeshStandardMaterial({ ...asphalt, color: 0x4a4c55, metalness: 0.1, roughness: 0.38, envMapIntensity: 1.6 });
   const lane = new THREE.Mesh(new THREE.PlaneGeometry(14, -END_Z - PLAZA_R + 30), laneMat);
   lane.rotation.x = -Math.PI / 2; lane.position.set(0, 0.015, (END_Z - PLAZA_R) / 2 - 10); lane.receiveShadow = true; S.add(lane);
   const laneLen = -END_Z - PLAZA_R + 30;
@@ -133,8 +135,8 @@ export function createHub(ctx) {
     const x = sx * 9.5;
     const pole = new THREE.Mesh(lampGeo, lampMat); pole.position.set(x, 3.5, z); pole.castShadow = true; S.add(pole); w.colliders.push({ type: 'circle', x, z, r: 0.2 });
     const head = new THREE.Mesh(headGeo, lampMat); head.position.set(x - sx * 1.0, 7, z); S.add(head);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.25), emissive(0xdff6ff, 9)); bar.position.set(x - sx * 1.0, 6.93, z); S.add(bar);
-    addFloorGlow(S, glow, x - sx * 1.5, z, 9, 0xb8e6ff, 0.45);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.25), emissive(0xffe6c8, 6)); bar.position.set(x - sx * 1.0, 6.93, z); S.add(bar);
+    addFloorGlow(S, glow, x - sx * 1.5, z, 9, 0xffd8b0, 0.45);
   }
 
   /* ---------- buildings + doors ---------- */
@@ -150,22 +152,22 @@ export function createHub(ctx) {
   const FC = facades();
   const STYLES = {
     downtown: [
-      { f: FC.stone, clad: FC.concrete, win: [3.4, 3.8], lit: 0.45, p: 3, cs: 4.5 },
-      { f: FC.oldBrick, clad: FC.stone, win: [2.6, 3.4], lit: 0.3 },
-      { f: FC.brick, clad: FC.stone, win: [2.8, 3.5], lit: 0.34, s: 1.7, ct: 7.5 },
+      { f: FC.sandstoneWhite, clad: FC.concreteWall, win: [3.4, 3.8], lit: 0.45, p: 3 },
+      { f: FC.redBrick, clad: FC.stone, win: [2.6, 3.4], lit: 0.3 },
+      { f: FC.brick, clad: FC.sandstone, win: [2.8, 3.5], lit: 0.34, s: 1.7, ct: 7.5 },
       { f: FC.brick, win: [2.6, 3.4] },
-      { f: FC.slate, clad: FC.stone, win: [3.6, 3.8], lit: 0.42, tint: 2.2, p: 3 },
-      { f: FC.tiles, clad: FC.oldBrick, win: [2.6, 3.4], lit: 0.32 },
-      { f: FC.oldBrick, clad: FC.stone, win: [2.8, 3.5], lit: 0.28, tint: 1.1 },
-      { f: FC.concrete, clad: FC.brick, win: [3.2, 3.6], lit: 0.4, s: 4.5, p: 3 },
+      { f: FC.concreteWall, clad: FC.stone, win: [3.6, 3.8], lit: 0.42, p: 3 },
+      { f: FC.plaster, clad: FC.oldBrick, win: [2.6, 3.4], lit: 0.32 },
+      { f: FC.oldBrick, clad: FC.sandstone, win: [2.8, 3.5], lit: 0.28, tint: 1.1 },
+      { f: FC.slate, clad: FC.concreteWall, win: [3.2, 3.6], lit: 0.4, tint: 2.2, p: 3 },
     ],
     podiums: [
-      { f: FC.tiles, clad: FC.oldBrick, win: [2.8, 3.5], lit: 0.38 },
-      { f: FC.concrete, clad: FC.brick, win: [2.6, 3.5], lit: 0.32, s: 4.5 },
-      { f: FC.oldBrick, clad: FC.stone, win: [3.0, 3.6], lit: 0.3 },
+      { f: FC.tiles, clad: FC.redBrick, win: [2.8, 3.5], lit: 0.38 },
+      { f: FC.concreteWall, clad: FC.brick, win: [2.6, 3.5], lit: 0.32 },
+      { f: FC.sandstone, clad: FC.oldBrick, win: [3.0, 3.6], lit: 0.3 },
       { f: FC.tiles, win: [2.6, 3.4] },
-      { f: FC.stone, clad: FC.oldBrick, win: [2.6, 3.4], lit: 0.34, tint: 0.95 },
-      { f: FC.brick, clad: FC.stone, win: [2.8, 3.5], lit: 0.28 },
+      { f: FC.stone, clad: FC.redBrick, win: [2.6, 3.4], lit: 0.34, tint: 0.95 },
+      { f: FC.plaster, clad: FC.stone, win: [2.8, 3.5], lit: 0.28 },
       { f: FC.tiles, clad: FC.brick, win: [3.0, 3.6], lit: 0.4, s: 3.4, tint: 0.9 },
       { f: FC.concrete, clad: FC.oldBrick, win: [2.6, 3.5], lit: 0.34, s: 4.5 },
     ],
@@ -218,7 +220,7 @@ export function createHub(ctx) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.5), hologramMaterial(time, { color: d.color, map: signTexture(d.title, d.sub, { accent: '#' + new THREE.Color(d.color).getHexString() }), intensity: 2.6 }));
     sign.position.set(sx * (FRONT - (d.factory ? 1.5 : 3)), d.factory ? 16.6 : 15.5, z); sign.rotation.y = -sx * Math.PI / 2; g.add(sign);
     addFloorGlow(S, glow, sx * (FRONT - 3), z, 14, d.color, active ? 0.6 : 0.3);
-    if (active) { const pl = new THREE.PointLight(d.color, 140, 26, 2); pl.position.set(sx * (FRONT - 4), 6, z); S.add(pl); }
+    if (active) { const pl = new THREE.PointLight(d.color, 80, 24, 2); pl.position.set(sx * (FRONT - 4), 6, z); S.add(pl); }
     w.colliders.push({ type: 'box', minX: sx > 0 ? FRONT - (d.factory ? 0.3 : 1.4) : -FRONT - D, maxX: sx > 0 ? FRONT + D : -FRONT + (d.factory ? 0.3 : 1.4), minZ: z - W / 2, maxZ: z + W / 2 });
     // interactable
     const at = new THREE.Vector3(sx * (FRONT - (d.factory ? 1.5 : 2.5)), 1.7, z);
@@ -251,7 +253,7 @@ export function createHub(ctx) {
 
   /* ---------- skyline below and around ---------- */
   // three mixed districts so the skyline looks built, not generated
-  const cityLooks = [[FC.tiles, 0.42], [FC.concrete, 0.38], [FC.oldBrick, 0.33]];
+  const cityLooks = [[FC.tiles, 0.42], [FC.concreteWall, 0.38], [FC.oldBrick, 0.33]];
   const cities = cityLooks.map(([L, lit]) => new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
     buildingMaterial(time, { color: 0x080c18, lit, win: [2.4, 3.3], metalness: 0.2, roughness: 0.75, band: 0, facade: L.set, facadeScale: L.scale, facadeTint: 0.8, washTop: 60 }), Math.ceil(quality.skyline / 3)));
   const counts = [0, 0, 0];

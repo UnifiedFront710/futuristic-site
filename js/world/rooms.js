@@ -138,14 +138,13 @@ export function createNewsroom(ctx) {
   S.add(new THREE.HemisphereLight(0x8a5cff, 0x08030a, 0.4));
   for (const [x, z, c, i] of [[0, -10, 0x6fd8ff, 300], [-14, 0, 0xff4fd8, 240], [14, 0, 0x4dffa6, 240], [0, 10, 0xffb36b, 160]]) { const l = new THREE.PointLight(c, i, 34, 2); l.position.set(x, 9, z); S.add(l); }
 
-  const t = panelFloor({ tiles: 4, base: [14, 10, 22], seed: 5, quality: quality.name });
-  for (const x of [t.map, t.normalMap, t.roughnessMap]) x.repeat.set(6, 4.5);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(X * 2, Z * 2), new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, metalness: 0.75, roughness: 0.35, envMapIntensity: 1.5 }));
+  const marble = pbrSet('marble_01', X * 2 / 1.5, Z * 2 / 1.5);   // polished marble newsroom floor
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(X * 2, Z * 2), new THREE.MeshStandardMaterial({ ...marble, color: 0x6c6a72, metalness: 0.0, roughness: 0.22, envMapIntensity: 0.45 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
 
   const wp = wallPanels({ base: [14, 12, 26] }); wp.map.repeat.set(6, 3); wp.normalMap.repeat.set(6, 3);
   const wallMat = new THREE.MeshStandardMaterial({ map: wp.map, normalMap: wp.normalMap, metalness: 0.8, roughness: 0.35, side: THREE.BackSide });
-  const room = new THREE.Mesh(new THREE.BoxGeometry(X * 2, H, Z * 2), wallMat); room.position.y = H / 2; S.add(room);
+  const room = new THREE.Mesh(new THREE.BoxGeometry(X * 2, H, Z * 2), wallMat); room.position.y = H / 2 - 0.03; S.add(room);   // bottom face sits just under the marble floor
   // ceiling light grid
   for (let i = -3; i <= 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(X * 2 - 4, 0.12, 0.3), emissive(0xd8e8ff, 3)); b.position.set(0, H - 0.2, i * 5); S.add(b); }
   // pillars

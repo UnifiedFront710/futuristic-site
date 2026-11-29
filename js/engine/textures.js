@@ -131,7 +131,7 @@ export function pbrSet(name, repeatX, repeatY, aniso = 8) {
   const prep = (t, srgb) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeatX, repeatY); t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
   return {
     map: prep(L.load(`${base}_diff.jpg`), true),
-    normalMap: prep(L.load(`${base}_nor.png`), false),
+    normalMap: prep(L.load(`${base}_nor.jpg`), false),
     roughnessMap: prep(L.load(`${base}_rough.jpg`), false),
   };
 }
@@ -145,7 +145,13 @@ export function facades() {
     concrete: { set: pbrSet('square_floor_patern_01', 1, 1), scale: 3.5 },
     mosaic:   { set: pbrSet('patterned_brick_wall_03', 1, 1), scale: 4.0 },
     brick:    { set: pbrSet('exterior_wall_cladding_02', 1, 1), scale: 2.0 },
-    slate:    { set: pbrSet('rubber_tiles', 1, 1), scale: 6.0 },          // dark stone/composite panels
+    slate:    { set: pbrSet('rubber_tiles', 1, 1), scale: 6.0 },
+    concreteWall:   { set: pbrSet('concrete_wall_008', 1, 1), scale: 2.71 },
+    sandstoneWhite: { set: pbrSet('white_sandstone_blocks_02', 1, 1), scale: 2.0 },
+    sandstone:      { set: pbrSet('sandstone_blocks_05', 1, 1), scale: 3.0 },
+    redBrick:       { set: pbrSet('red_brick_03', 1, 1), scale: 1.0 },
+    plaster:        { set: pbrSet('beige_wall_001', 1, 1), scale: 3.0 },
+    metalRib:       { set: pbrSet('factory_wall', 1, 1), scale: 3.0 },          // dark stone/composite panels
     stone:    { set: pbrSet('square_floor_patern_01', 1, 1), scale: 7.0 }, // ~60 cm limestone blocks
   });
 }
