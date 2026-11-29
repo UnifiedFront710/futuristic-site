@@ -135,3 +135,15 @@ export function pbrSet(name, repeatX, repeatY, aniso = 8) {
     roughnessMap: prep(L.load(`${base}_rough.jpg`), false),
   };
 }
+
+/** Photo facade sets for buildings, with real-world tile size in meters (loaded once, shared). */
+let _facades = null;
+export function facades() {
+  return (_facades ??= {
+    tiles:    { set: pbrSet('rectangular_facade_tiles_02', 1, 1), scale: 3.0 },
+    oldBrick: { set: pbrSet('old_brick', 1, 1), scale: 2.4 },
+    concrete: { set: pbrSet('square_floor_patern_01', 1, 1), scale: 3.5 },
+    mosaic:   { set: pbrSet('patterned_brick_wall_03', 1, 1), scale: 4.0 },
+    brick:    { set: pbrSet('exterior_wall_cladding_02', 1, 1), scale: 2.0 },
+  });
+}

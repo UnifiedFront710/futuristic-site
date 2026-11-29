@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { baseWorld, bakeEnvironment, emissive, addFloorGlow } from './common.js';
 import { buildingMaterial, hologramMaterial, energyDoorMaterial, flowLineMaterial, ringDecalMaterial, beamMaterial, MOON_DIR } from '../engine/shaders.js';
-import { panelFloor, glowTexture, signTexture, pbrSet } from '../engine/textures.js';
+import { panelFloor, glowTexture, signTexture, pbrSet, facades } from '../engine/textures.js';
 
 export const DOORS = [
   { id: 'command', side: -1, slot: 0, title: 'COMMAND NEXUS', sub: 'Messages · Comms', color: 0x35e0ff, world: 'command' },
@@ -128,14 +128,26 @@ export function createHub(ctx) {
     { color: 0x120c22, warm: 0xffa8e8, cool: 0x8a7dff, accent: 0xff4fd8 },
     { color: 0x0a1418, warm: 0xffd59a, cool: 0x4dffd2, accent: 0x4dffa6 },
   ];
-  const brick = pbrSet('exterior_wall_cladding_02', 1, 1);   // repeat handled in the shader (world-space)
-  const mats = palettes.map((p, i) => buildingMaterial(time, { ...p, lit: 0.32 + i * 0.05, band: 14 + i * 4, win: [2.0 + i * 0.3, 3.4], clad: brick, cladTop: 14 }));
+  // every tower gets a real-world facade; some have a brick podium at street level
+  const FC = facades();
+  const looks = [
+    { f: FC.tiles, clad: FC.brick, win: [2.0, 3.4] },
+    { f: FC.oldBrick, win: [2.6, 3.6] },
+    { f: FC.concrete, clad: FC.oldBrick, win: [2.2, 3.5] },
+    { f: FC.mosaic, clad: FC.brick, win: [2.4, 3.4] },
+    { f: FC.brick, win: [2.4, 3.3] },
+    { f: FC.tiles, clad: FC.oldBrick, win: [1.9, 3.4] },
+    { f: FC.oldBrick, clad: FC.concrete, win: [2.8, 3.8] },
+    { f: FC.concrete, clad: FC.brick, win: [2.0, 3.5] },
+  ];
+  const mats = looks.map((L, i) => buildingMaterial(time, { ...palettes[i % 3], metalness: 0.2, roughness: 0.7, lit: 0.3 + (i % 3) * 0.05, band: 0, win: L.win,
+    facade: L.f.set, facadeScale: L.f.scale, clad: L.clad?.set ?? null, cladScale: L.clad?.scale ?? 2, cladTop: 14, washTop: 22 }));
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x070a14, metalness: 0.95, roughness: 0.22 });
   w.doors = {};
   DOORS.forEach((d, i) => {
     const z = slotZ(d.slot), sx = d.side, active = !!d.world;
     const g = new THREE.Group(); S.add(g);
-    const mat = mats[i % mats.length];
+    const mat = mats[i % mats.length];   // one look per building
     const H = 60 + ((i * 37) % 70), W = 32, D = 40;
     // main tower with setbacks
     const add = (geo, m, x, y, zz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, zz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
@@ -191,7 +203,7 @@ export function createHub(ctx) {
 
   /* ---------- the Spire at the end ---------- */
   const spire = new THREE.Group(); spire.position.set(0, 0, END_Z - 40); S.add(spire);
-  const sMat = buildingMaterial(time, { color: 0x0b0f20, lit: 0.55, win: [1.6, 2.6], band: 9, accent: 0x35e0ff });
+  const sMat = buildingMaterial(time, { color: 0x0b0f20, lit: 0.55, win: [1.6, 2.6], band: 9, accent: 0x35e0ff, metalness: 0.3, roughness: 0.6, facade: FC.tiles.set, facadeScale: 2.5, washTop: 40 });
   const tiers = [[26, 40], [20, 70], [14, 100], [8, 140]];
   let y = 0; tiers.forEach(([r, h], i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 8), sMat); m.position.y = y + h / 2; m.castShadow = true; spire.add(m); y += h;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.88, 0.25, 8, 64), emissive(i % 2 ? 0xff4fd8 : 0x35e0ff, 6)); ring.rotation.x = Math.PI / 2; ring.position.y = y; spire.add(ring); });
@@ -203,8 +215,11 @@ export function createHub(ctx) {
   w.updaters.push((t) => { needle.rotation.y = t * 0.1; });
 
   /* ---------- skyline below and around ---------- */
-  const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), buildingMaterial(time, { color: 0x080c18, lit: 0.42, win: [2.4, 3.2], metalness: 0.6, roughness: 0.45, band: 22 }), quality.skyline);
-  city.receiveShadow = false;
+  // three mixed districts so the skyline looks built, not generated
+  const cityLooks = [[FC.tiles, 0.42], [FC.concrete, 0.38], [FC.oldBrick, 0.33]];
+  const cities = cityLooks.map(([L, lit]) => new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+    buildingMaterial(time, { color: 0x080c18, lit, win: [2.4, 3.3], metalness: 0.2, roughness: 0.75, band: 0, facade: L.set, facadeScale: L.scale, facadeTint: 0.8, washTop: 60 }), Math.ceil(quality.skyline / 3)));
+  const counts = [0, 0, 0];
   let n = 0; const rnd = mulberry(99);
   while (n < quality.skyline) {
     const x = (rnd() - 0.5) * 1100, z = (rnd() - 0.5) * 1100 - 120;
@@ -212,10 +227,10 @@ export function createHub(ctx) {
     if (Math.hypot(x, z) < 70) continue;
     const dist = Math.hypot(x, z + 110);
     const wdt = 14 + rnd() * 26, dep = 14 + rnd() * 26, h = 60 + rnd() * 180 + Math.max(0, 260 - dist * 0.5) * rnd();
-    dummy.position.set(x, -170 + h / 2, z); dummy.rotation.set(0, (rnd() < 0.2 ? rnd() : 0), 0); dummy.scale.set(wdt, h, dep); dummy.updateMatrix();
-    city.setMatrixAt(n++, dummy.matrix);
+    dummy.position.set(x, -170 + h / 2, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(wdt, h, dep); dummy.updateMatrix();
+    const k = n % 3; if (counts[k] < cities[k].count) cities[k].setMatrixAt(counts[k]++, dummy.matrix); n++;
   }
-  S.add(city);
+  cities.forEach((c, k) => { c.count = counts[k]; S.add(c); });
   // light haze below the platform
   const haze = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ color: 0x40124a, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
   haze.rotation.x = -Math.PI / 2; haze.position.y = -150; S.add(haze);

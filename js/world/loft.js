@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { baseWorld, useHDRI, emissive } from './common.js';
 import { buildingMaterial, hologramMaterial, energyDoorMaterial } from '../engine/shaders.js';
-import { pbrSet } from '../engine/textures.js';
+import { pbrSet, facades } from '../engine/textures.js';
 
 const X = 9, Z = 7, H = 5.2;            // half-width, half-depth, ceiling height
 const WIN = { w: 11, h: 3.4, y: 1.0 };   // the big north window
@@ -52,7 +52,7 @@ export function createLoft(ctx) {
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(WIN.w, WIN.h), new THREE.MeshPhysicalMaterial({ color: 0x9fb6d0, metalness: 0, roughness: 0.05, transparent: true, opacity: 0.12, envMapIntensity: 1.5 }));
   glass.position.set(0, WIN.y + WIN.h / 2, -Z - 0.02); S.add(glass);
   // skyline outside (same procedural towers as the city)
-  const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), buildingMaterial(time, { color: 0x080c18, lit: 0.45, win: [2.2, 3.2], band: 18 }), 160);
+  const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), buildingMaterial(time, { color: 0x080c18, lit: 0.45, win: [2.2, 3.2], band: 0, metalness: 0.2, roughness: 0.75, facade: facades().tiles.set, facadeScale: 3, washTop: 60 }), 160);
   const d = new THREE.Object3D(); let n = 0, seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   while (n < 160) {
     const x = (rnd() - 0.5) * 500, z = -40 - rnd() * 320; if (Math.abs(x) < 12 && z > -60) continue;

@@ -213,22 +213,30 @@ export function dustMaterial(time, { color = 0x9fdcff, size = 60, box = new THRE
   });
 }
 
-/* ---------------- Procedural building windows on a PBR material ---------------- */
-// Patches MeshStandardMaterial so windows/panel lights come from world position.
-// Works with InstancedMesh too. Lights flicker on/off slowly like a living city.
+/* ---------------- Buildings: photo-textured facades + realistic windows ---------------- */
+// Patches MeshStandardMaterial. Everything is mapped from world position, so textures keep
+// real-world scale on any building size (and work on InstancedMesh too).
+//  - facade: photo texture set (map/normal/roughness) covering the whole tower
+//  - clad:   optional second set for the lower floors (podium), with a street-level light wash
+//  - windows: steel frames; dark glass reflects the sky, lit rooms glow with blinds/curtains
 export function buildingMaterial(time, {
   color = 0x0c1222, metalness = 0.75, roughness = 0.32, win = [2.2, 3.6], lit = 0.38,
   warm = 0xffc27a, cool = 0x6fd8ff, accent = 0xff4fd8, intensity = 1.6, band = 0.0, envMapIntensity = 1.0,
-  clad = null, cladTop = 12, cladScale = 2,   // optional photo texture set for the lower floors (world-space mapped)
+  facade = null, facadeScale = 2, facadeTint = 1.0,
+  clad = null, cladTop = 12, cladScale = 2, washTop = null,
 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity });
-  if (clad) m.defines = { USE_CLAD: '' };
+  m.defines = {};
+  if (facade) m.defines.USE_FACADE = '';
+  if (clad) m.defines.USE_CLAD = '';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uTime: time, uWin: { value: new THREE.Vector2(...win) }, uLit: { value: lit }, uWarm: { value: new THREE.Color(warm) },
       uCool: { value: new THREE.Color(cool) }, uAccent: { value: new THREE.Color(accent) }, uWI: { value: intensity }, uBand: { value: band },
+      uFac: { value: facade?.map ?? null }, uFacN: { value: facade?.normalMap ?? null }, uFacR: { value: facade?.roughnessMap ?? null },
+      uFacScale: { value: facadeScale }, uFacTint: { value: facadeTint },
       uClad: { value: clad?.map ?? null }, uCladN: { value: clad?.normalMap ?? null }, uCladR: { value: clad?.roughnessMap ?? null },
-      uCladTop: { value: cladTop }, uCladScale: { value: cladScale },
+      uCladTop: { value: cladTop }, uCladScale: { value: cladScale }, uWashTop: { value: washTop ?? (clad ? cladTop : 14) },
     });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
@@ -240,8 +248,11 @@ export function buildingMaterial(time, {
         vWP = (modelMatrix * bwp).xyz; vWN = normalize(mat3(modelMatrix) * bwn);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWP; varying vec3 vWN; uniform float uTime, uLit, uWI, uBand; uniform vec2 uWin; uniform vec3 uWarm, uCool, uAccent;
+        varying vec3 vWP; varying vec3 vWN; uniform float uTime, uLit, uWI, uBand, uWashTop; uniform vec2 uWin; uniform vec3 uWarm, uCool, uAccent;
         float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+        #ifdef USE_FACADE
+          uniform sampler2D uFac, uFacN, uFacR; uniform float uFacScale, uFacTint;
+        #endif
         #ifdef USE_CLAD
           uniform sampler2D uClad, uCladN, uCladR; uniform float uCladTop, uCladScale;
         #endif`)
@@ -250,29 +261,58 @@ export function buildingMaterial(time, {
         vec2 wuv = an.x > an.z ? vec2(vWP.z, vWP.y) : vec2(vWP.x, vWP.y);
         float faceSeed = an.x > an.z ? sign(vWN.x) * 3.1 : sign(vWN.z) * 7.7;
         vec2 cell = wuv / uWin; vec2 id = floor(cell); vec2 f = fract(cell);
-        float frame = step(0.14, f.x) * step(f.x, 0.86) * step(0.22, f.y) * step(f.y, 0.82);
+        float glass = step(0.16, f.x) * step(f.x, 0.84) * step(0.24, f.y) * step(f.y, 0.80);
+        float outer = step(0.12, f.x) * step(f.x, 0.88) * step(0.19, f.y) * step(f.y, 0.85);
+        float mullion = (1.0 - step(0.012, abs(f.x - 0.5))) * glass;            // vertical divider
+        float winMask = glass * side * (1.0 - mullion);
+        float frameMask = (outer - glass + mullion) * side;
+        float sillMask = step(0.16, f.y) * step(f.y, 0.19) * step(0.10, f.x) * step(f.x, 0.90) * side;
         float h = bh(id + faceSeed * 11.0 + floor(vWP.x * 0.013) * 5.0 + floor(vWP.z * 0.013) * 9.0);
         float slow = bh(id + floor(uTime * 0.05 + h * 20.0));
         float on = step(1.0 - uLit, h) * step(0.06, slow);
         float hue = bh(id * 1.7 + 3.0);
-        vec3 wc = hue < 0.55 ? uWarm : (hue < 0.9 ? uCool : uAccent);
-        float inner = 0.55 + 0.45 * bh(id + 9.0);
-        float winMask = frame * side;
-        roughnessFactor = mix(roughnessFactor, 0.06, winMask);
+        vec3 wc = hue < 0.6 ? uWarm : (hue < 0.92 ? uCool : uAccent);
+        // what is in the lit room: blinds, a half-drawn curtain, or open
+        float kind = bh(id + 5.0);
+        float blinds = kind > 0.55 ? 0.55 + 0.45 * step(0.45, fract(f.y * 18.0)) : 1.0;
+        float curtain = kind < 0.2 ? step(0.5, f.x) * 0.75 + 0.25 : 1.0;
+        float inner = (0.5 + 0.5 * bh(id + 9.0)) * blinds * curtain * (0.75 + 0.35 * smoothstep(0.24, 0.8, f.y));
         float bandMask = uBand > 0.0 ? smoothstep(0.475, 0.49, abs(fract(vWP.y / uBand) - 0.5)) * side : 0.0;
-        float cmask = 0.0; vec2 cuv = wuv / 2.0;
+
+        // which photo surface is this pixel? (podium cladding below, facade above)
+        float fmask = 0.0, cmask = 0.0; vec2 fuv = wuv, cuv = wuv;
+        #ifdef USE_FACADE
+          fmask = side; fuv = wuv / uFacScale;
+          diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uFac, fuv).rgb * uFacTint, fmask);
+          roughnessFactor = mix(roughnessFactor, texture2D(uFacR, fuv).g, fmask);
+        #endif
         #ifdef USE_CLAD
-          cmask = step(vWP.y, uCladTop) * side; cuv = wuv / uCladScale;
-          diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uClad, cuv).rgb * 0.8, cmask);
-          roughnessFactor = mix(roughnessFactor, texture2D(uCladR, cuv).g, cmask * (1.0 - winMask));
-          bandMask += smoothstep(0.25, 0.0, abs(vWP.y - uCladTop)) * side;   // neon trim where brick meets tower
-        #endif`)
+          cmask = step(vWP.y, uCladTop) * side; cuv = wuv / uCladScale; fmask *= 1.0 - cmask;
+          diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uClad, cuv).rgb * 0.85, cmask);
+          roughnessFactor = mix(roughnessFactor, texture2D(uCladR, cuv).g, cmask);
+          bandMask += smoothstep(0.25, 0.0, abs(vWP.y - uCladTop)) * side;   // neon trim where podium meets tower
+        #endif
+        float surf = max(fmask, cmask) * (1.0 - winMask) * (1.0 - frameMask);
+        // window glass: dark and glossy so it mirrors the sky and neon; frames: dark painted steel; sills: stone
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.015, 0.018, 0.024), winMask);
+        roughnessFactor = mix(roughnessFactor, 0.03, winMask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.037, 0.042), frameMask);
+        roughnessFactor = mix(roughnessFactor, 0.45, frameMask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.3, 0.28), sillMask * (1.0 - frameMask) * step(0.5, fmask + cmask));`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.0, cmask * (1.0 - winMask));`)
+        metalnessFactor = mix(metalnessFactor, 0.0, surf);
+        metalnessFactor = mix(metalnessFactor, 0.25, winMask);
+        metalnessFactor = mix(metalnessFactor, 0.7, frameMask);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        #ifdef USE_CLAD
-          if (cmask > 0.5 && winMask < 0.5) {
-            vec3 tn = texture2D(uCladN, cuv).xyz * 2.0 - 1.0;
+        #if defined(USE_FACADE) || defined(USE_CLAD)
+          if (surf > 0.5) {
+            vec3 tn = vec3(0.0, 0.0, 1.0);
+            #ifdef USE_FACADE
+              if (fmask > 0.5) tn = texture2D(uFacN, fuv).xyz * 2.0 - 1.0;
+            #endif
+            #ifdef USE_CLAD
+              if (cmask > 0.5) tn = texture2D(uCladN, cuv).xyz * 2.0 - 1.0;
+            #endif
             vec3 T = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
             vec3 wn = normalize(T * tn.x + vec3(0.0, 1.0, 0.0) * tn.y + normalize(vWN) * tn.z);
             normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
@@ -280,12 +320,10 @@ export function buildingMaterial(time, {
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 1.8;
-        #ifdef USE_CLAD
-          // street-level light wash so the brick reads at night (warm near the ground, tinted by the building's neon)
-          float wash = (1.0 - smoothstep(0.0, uCladTop, vWP.y)) * 0.55 + 0.06;
-          totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.72, 0.5), uAccent, 0.35) * wash * cmask * (1.0 - winMask);
-        #endif`);
+        // night-time light on the walls: warm spill from the street below, a faint sky fill above
+        float wash = (1.0 - smoothstep(0.0, uWashTop, vWP.y)) * 0.5 + 0.05;
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.72, 0.5), uAccent, 0.35) * wash * surf;`);
   };
-  m.customProgramCacheKey = () => `bld-${clad ? 'clad' : 'plain'}`;
+  m.customProgramCacheKey = () => `bld-${facade ? 'f' : ''}${clad ? 'c' : ''}`;
   return m;
 }
