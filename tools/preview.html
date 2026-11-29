@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Model preview</title>
+<style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
+</head><body>
+<script type="module">
+// Developer tool: lays out every model in assets/models on a grid with labels (front faces the camera).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const names = (new URLSearchParams(location.search).get('m') || '').split(',').filter(Boolean);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x30343c);
+s.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 4, 5); s.add(d);
+const cols = Math.ceil(Math.sqrt(names.length)), cell = 3;
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 200);
+const L = new GLTFLoader(); let n = 0;
+names.forEach((name, i) => L.load(`../assets/models/${name}.glb`, (g) => {
+  const o = g.scene, b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+  const k = 2 / Math.max(sz.x, sz.y, sz.z); o.scale.setScalar(k);
+  const c = b.getCenter(new THREE.Vector3()); o.position.set((i % cols) * cell - c.x * k, -b.min.y * k, -Math.floor(i / cols) * cell * 1.2 - c.z * k);
+  s.add(o);
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.font = 'bold 40px sans-serif'; x.fillText(`${name} ${sz.x.toFixed(2)}x${sz.y.toFixed(2)}x${sz.z.toFixed(2)}`, 4, 60);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv) })); sp.scale.set(2.6, 0.5, 1); sp.position.set((i % cols) * cell, -0.4, -Math.floor(i / cols) * cell * 1.2 + 1); s.add(sp);
+  if (++n === names.length) document.title = 'ready';
+}));
+const rows = Math.ceil(names.length / cols);
+cam.position.set((cols - 1) * cell / 2, rows * 2.6, rows * 3.2 + 3); cam.lookAt((cols - 1) * cell / 2, 0, -(rows - 1) * cell * 0.6);
+r.setAnimationLoop(() => r.render(s, cam));
+</script></body></html>

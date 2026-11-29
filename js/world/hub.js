@@ -7,7 +7,7 @@ import { panelFloor, glowTexture, signTexture, pbrSet } from '../engine/textures
 export const DOORS = [
   { id: 'command', side: -1, slot: 0, title: 'COMMAND NEXUS', sub: 'Messages · Comms', color: 0x35e0ff, world: 'command' },
   { id: 'news', side: 1, slot: 0, title: 'PRISM NEWSROOM', sub: 'World · USA · Markets', color: 0xff4fd8, world: 'news' },
-  { id: 's3', side: -1, slot: 1, title: 'SECTOR 03', sub: 'Sealed · coming soon', color: 0x8a7dff },
+  { id: 's3', side: -1, slot: 1, title: 'THE LOFT', sub: 'Residence · Sector 03', color: 0xffb36b, world: 'loft' },
   { id: 's4', side: 1, slot: 1, title: 'SECTOR 04', sub: 'Sealed · coming soon', color: 0xffb36b },
   { id: 's5', side: -1, slot: 2, title: 'SECTOR 05', sub: 'Sealed · coming soon', color: 0x4dffa6 },
   { id: 's6', side: 1, slot: 2, title: 'SECTOR 06', sub: 'Sealed · coming soon', color: 0x35e0ff },

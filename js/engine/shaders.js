@@ -204,7 +204,7 @@ export function dustMaterial(time, { color = 0x9fdcff, size = 60, box = new THRE
         p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = uSize * uPR * (0.4 + aSeed) / -mv.z;
-        vA = (0.4 + 0.6 * sin(uTime * (1.0 + aSeed * 2.0) + aSeed * 40.0)) * smoothstep(60.0, 5.0, -mv.z);
+        vA = max(0.0, 0.4 + 0.6 * sin(uTime * (1.0 + aSeed * 2.0) + aSeed * 40.0)) * smoothstep(60.0, 5.0, -mv.z);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
