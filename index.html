@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>NEXUS</title>
+  <meta name="description" content="An explorable 3D city: walk the Grand Concourse, read and send messages in the Command Nexus, and catch up in the Prism Newsroom." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- Start screen -->
+  <section id="start" class="panel-screen">
+    <div class="start-card">
+      <div class="logo">NEXUS</div>
+      <div class="tagline">A city between signals</div>
+      <label class="field">
+        <span>Choose your callsign</span>
+        <input id="callsign" maxlength="20" autocomplete="off" spellcheck="false" placeholder="e.g. Nova" />
+      </label>
+      <div class="row">
+        <label class="field small">
+          <span>Graphics</span>
+          <select id="quality">
+            <option value="auto">Auto</option>
+            <option value="ultra">Ultra</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <button id="enter" class="btn primary">Enter the city</button>
+      </div>
+      <div id="loading" class="loading">Building the city…</div>
+      <ul class="controls-help desktop-only">
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</li>
+        <li><kbd>Mouse</kbd> look</li>
+        <li><kbd>Shift</kbd> sprint</li>
+        <li><kbd>Space</kbd> jump</li>
+        <li><kbd>E</kbd> interact</li>
+        <li><kbd>Esc</kbd> release mouse</li>
+      </ul>
+      <ul class="controls-help touch-only">
+        <li>Left thumb: move</li>
+        <li>Right thumb: look</li>
+        <li>Tap <b>USE</b> to interact</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <div id="hud" hidden>
+    <div id="location"><span class="loc-kicker">LOCATION</span><span id="loc-name">Central Plaza</span></div>
+    <div id="crosshair"></div>
+    <div id="prompt" hidden><kbd class="desktop-only">E</kbd><span id="prompt-text"></span></div>
+    <div id="toast" hidden></div>
+    <div id="paused" hidden>Click to look around</div>
+    <div id="touch-ui" class="touch-only">
+      <div id="stick"><div id="stick-knob"></div></div>
+      <button id="btn-use" class="tbtn">USE</button>
+      <button id="btn-jump" class="tbtn">JUMP</button>
+    </div>
+  </div>
+
+  <!-- Command terminal -->
+  <section id="terminal" class="overlay" hidden>
+    <div class="ov-frame">
+      <header class="ov-head">
+        <div><div class="ov-kicker">COMMAND NEXUS</div><div class="ov-title">Comms Terminal</div></div>
+        <div class="ov-user">Signed in as <b id="term-me"></b></div>
+        <button class="btn ghost close" data-close>Close <span class="desktop-only">· Esc</span></button>
+      </header>
+      <nav class="tabs">
+        <button class="tab active" data-tab="inbox">Inbox <span id="inbox-count" class="badge"></span></button>
+        <button class="tab" data-tab="public">Public channel</button>
+        <button class="tab" data-tab="sent">Sent</button>
+        <button class="tab compose-tab" data-tab="compose">+ New message</button>
+      </nav>
+      <div class="term-body">
+        <ul id="msg-list" class="msg-list"></ul>
+        <article id="msg-view" class="msg-view"></article>
+      </div>
+      <footer class="ov-foot">Prototype: messages are stored in this browser for now. Real accounts come next.</footer>
+    </div>
+  </section>
+
+  <!-- News reader -->
+  <section id="newsreader" class="overlay" hidden>
+    <div class="ov-frame">
+      <header class="ov-head">
+        <div><div class="ov-kicker">PRISM NEWSROOM</div><div class="ov-title" id="news-title">World</div></div>
+        <div class="ov-user sample-badge">SAMPLE FEED · live news coming soon</div>
+        <button class="btn ghost close" data-close>Close <span class="desktop-only">· Esc</span></button>
+      </header>
+      <nav class="tabs" id="news-tabs">
+        <button class="tab" data-cat="world">World</button>
+        <button class="tab" data-cat="usa">USA</button>
+        <button class="tab" data-cat="markets">Markets</button>
+      </nav>
+      <div id="news-body" class="news-body"></div>
+    </div>
+  </section>
+
+  <div id="fade"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

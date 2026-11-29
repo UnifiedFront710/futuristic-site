@@ -1,2 +1,45 @@
-# futuristic-site
-Futuristic interactive website
+# NEXUS — futuristic-site
+
+An explorable 3D city in the browser. You spawn in the **Central Plaza**, walk the **Grand Concourse**, and step through doors into buildings:
+
+- **Command Nexus**: read your inbox and the public channel on giant curved screens, then reply from the comms terminal.
+- **Prism Newsroom**: wall-sized screens for World, USA and Markets, with a ticker band around the room.
+- **Sectors 03–08**: sealed for now, ready for new spaces.
+
+## Run it locally
+
+No build step is needed. Serve the folder with any static web server:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+## Controls
+
+| Desktop | Phone / tablet |
+| --- | --- |
+| WASD / arrows to move, mouse to look | Left thumb stick to move, drag right side to look |
+| Shift to sprint, Space to jump | Push the stick to the edge to sprint, JUMP button |
+| E to interact, Esc to release the mouse | USE button to interact |
+
+## How it's built
+
+- **three.js** (vendored in `vendor/three`, no CDN needed).
+- **Custom shaders** (`js/engine/shaders.js`): procedural night sky (nebula, stars, aurora, moon), holograms, energy doors, flowing light strips, volumetric beams, floating dust, and building windows generated from world position.
+- **Procedural textures** (`js/engine/textures.js`): sci-fi floor panels with generated normal and roughness maps.
+- **Rendering**: physically based materials, HDRI reflections, soft shadows, HDR bloom, ACES tone mapping, SMAA, and a cinematic pass (chromatic aberration, grain, vignette, grade).
+- **Movement** (`js/engine/player.js`): momentum, sprint with FOV kick, jumping, head bob, landing dip, and collision.
+- **Quality presets** (Low to Ultra) plus automatic resolution scaling when frames drop.
+
+## Status
+
+This is a prototype:
+
+- Messages are stored in the visitor's own browser. Real accounts and shared messaging are next (planned: Supabase).
+- News and market data are **sample placeholders**. A daily feed job is planned.
+
+## Credits
+
+HDRIs from [Poly Haven](https://polyhaven.com) (CC0): Glass Passage, Glasshouse Interior, Meadow, Sundowner Overlook.

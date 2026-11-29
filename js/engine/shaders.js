@@ -1,0 +1,261 @@
+// Custom GLSL materials: sky, holograms, energy doors, flowing light lines,
+// floating dust, light beams, and procedural building windows.
+import * as THREE from 'three';
+
+export const NOISE = /* glsl */ `
+float hash13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec3 x){
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x), mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x), mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+`;
+
+export const MOON_DIR = new THREE.Vector3(-0.42, 0.48, -0.77).normalize();
+
+/* ---------------- Sky ---------------- */
+export function skyMaterial(time, palette = {}) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      uTime: time,
+      uMoon: { value: MOON_DIR },
+      uHorizon: { value: new THREE.Color(palette.horizon ?? 0x6a1a5a) },
+      uMid: { value: new THREE.Color(palette.mid ?? 0x140a36) },
+      uZenith: { value: new THREE.Color(palette.zenith ?? 0x02030c) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime; uniform vec3 uMoon, uHorizon, uMid, uZenith;
+      varying vec3 vDir;
+      ${NOISE}
+      void main(){
+        vec3 d = normalize(vDir); float h = d.y;
+        vec3 col = mix(uHorizon, uMid, smoothstep(-0.02, 0.28, h));
+        col = mix(col, uZenith, smoothstep(0.28, 0.95, h));
+        col = mix(col, uHorizon * 0.45, smoothstep(0.0, -0.35, h));           // city haze below
+        // nebula
+        float n = fbm(d * 2.6 + vec3(0.0, 0.0, uTime * 0.004));
+        float n2 = fbm(d * 5.5 - vec3(uTime * 0.003));
+        vec3 neb = mix(vec3(0.08, 0.22, 0.75), vec3(0.75, 0.1, 0.55), n2) * pow(n, 3.2) * 1.9;
+        col += neb * smoothstep(0.02, 0.45, h);
+        // stars (two layers)
+        for (int L = 0; L < 2; L++) {
+          float sc = L == 0 ? 260.0 : 520.0;
+          vec3 sp = d * sc; vec3 c = floor(sp); float s = hash13(c + float(L) * 71.0);
+          float st = step(L == 0 ? 0.9975 : 0.9965, s);
+          vec3 o = vec3(hash13(c + 1.3), hash13(c + 2.7), hash13(c + 5.1)) * 0.6 + 0.2;
+          float dist = length(fract(sp) - o);
+          float tw = 0.55 + 0.45 * sin(uTime * (1.5 + s * 3.0) + s * 90.0);
+          col += st * smoothstep(0.22, 0.0, dist) * tw * (L == 0 ? 4.0 : 1.6) * mix(vec3(0.7,0.8,1.0), vec3(1.0,0.85,0.7), hash13(c)) * smoothstep(0.0, 0.18, h);
+        }
+        // aurora ribbons
+        float au = fbm(vec3(d.x * 1.8 + uTime * 0.01, d.z * 1.8, uTime * 0.03));
+        float band = smoothstep(0.12, 0.0, abs(h - 0.32 - (au - 0.5) * 0.35));
+        col += mix(vec3(0.05, 0.9, 0.6), vec3(0.3, 0.4, 1.0), au) * band * au * 0.45;
+        // moon + halo
+        float m = dot(d, uMoon);
+        float disc = smoothstep(0.99955, 0.9997, m);
+        float craters = 0.82 + 0.18 * fbm(d * 400.0);
+        col = mix(col, vec3(1.0, 0.97, 0.92) * 5.0 * craters, disc);
+        col += vec3(0.45, 0.55, 1.0) * (pow(max(m, 0.0), 300.0) * 0.9 + pow(max(m, 0.0), 12.0) * 0.06);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+}
+
+/* ---------------- Hologram ---------------- */
+export function hologramMaterial(time, { color = 0x35e0ff, map = null, intensity = 2.2, opacity = 1.0, scan = 1.0 } = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: time, uColor: { value: new THREE.Color(color) }, uMap: { value: map }, uUseMap: { value: map ? 1 : 0 },
+      uIntensity: { value: intensity }, uOpacity: { value: opacity }, uScan: { value: scan },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+        vec4 mv = viewMatrix * w; vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uUseMap, uIntensity, uOpacity, uScan; uniform vec3 uColor; uniform sampler2D uMap;
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+      float h1(float n){ return fract(sin(n) * 43758.5453); }
+      void main(){
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.5);
+        float scan = mix(1.0, 0.72 + 0.28 * sin(vW.y * 90.0 - uTime * 8.0), uScan);
+        float sweep = smoothstep(0.08, 0.0, abs(fract(vW.y * 0.12 - uTime * 0.25) - 0.5)) * 0.9;
+        float flick = 0.93 + 0.07 * h1(floor(uTime * 24.0));
+        float glitch = step(0.985, h1(floor(uTime * 6.0) + floor(vUv.y * 30.0))) * 0.012;
+        vec3 col; float a;
+        if (uUseMap > 0.5) {
+          vec4 t = texture2D(uMap, vUv + vec2(glitch + sin(vUv.y * 90.0 + uTime * 3.0) * 0.0008, 0.0));
+          col = t.rgb * uColor * uIntensity; a = t.a;
+        } else { col = uColor * uIntensity; a = 0.12 + fres * 1.2; }
+        a *= scan * flick * uOpacity; col *= (1.0 + sweep);
+        gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+      }`,
+  });
+}
+
+/* ---------------- Energy door ---------------- */
+export function energyDoorMaterial(time, { color = 0x35e0ff, locked = false } = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uLocked: { value: locked ? 1 : 0 }, uOpen: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uLocked, uOpen; uniform vec3 uColor; varying vec2 vUv;
+      ${NOISE}
+      float hexGrid(vec2 p){ p.x *= 1.1547; p.y += mod(floor(p.x), 2.0) * 0.5; p = abs(fract(p) - 0.5); return abs(max(p.x * 1.5 + p.y, p.y * 2.0) - 1.0); }
+      void main(){
+        vec2 uv = vUv;
+        float n = fbm(vec3(uv.x * 3.0, uv.y * 2.0 - uTime * 0.6, uTime * 0.2));
+        float edgeX = smoothstep(0.38, 0.5, abs(uv.x - 0.5));
+        float edgeY = smoothstep(0.44, 0.5, abs(uv.y - 0.5));
+        float hex = smoothstep(0.08, 0.0, hexGrid(uv * vec2(6.0, 9.0)));
+        float rise = smoothstep(0.1, 0.0, abs(fract(uv.y - uTime * 0.35) - 0.5) - 0.38);
+        float a = 0.04 + n * 0.28 + (edgeX + edgeY) * 0.8 + hex * mix(0.1, 0.4, uLocked) + rise * 0.18;
+        vec3 col = mix(uColor, vec3(1.0), n * 0.25) * 1.3;
+        if (uLocked > 0.5) { col = mix(col, vec3(1.0, 0.15, 0.3) * 2.0, 0.55); a *= 0.8; }
+        a *= (1.0 - uOpen * 0.85);
+        gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+      }`,
+  });
+}
+
+/* ---------------- Flowing light strips ---------------- */
+export function flowLineMaterial(time, { color = 0x35e0ff, speed = 0.6, density = 18, base = 0.5, intensity = 4.0 } = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uSpeed: { value: speed }, uDensity: { value: density }, uBase: { value: base }, uI: { value: intensity } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uSpeed, uDensity, uBase, uI; uniform vec3 uColor; varying vec2 vUv;
+      void main(){
+        float p = fract(vUv.y * uDensity + uTime * uSpeed);
+        float pulse = smoothstep(0.0, 0.04, p) * smoothstep(0.35, 0.04, p);
+        float across = smoothstep(0.5, 0.0, abs(vUv.x - 0.5));
+        float v = (uBase + pulse * 3.0) * across;
+        gl_FragColor = vec4(uColor * v * uI, clamp(v, 0.0, 1.0));
+      }`,
+  });
+}
+
+/* ---------------- Plaza ring decal ---------------- */
+export function ringDecalMaterial(time, { color = 0x35e0ff, color2 = 0xff4fd8 } = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time, uC1: { value: new THREE.Color(color) }, uC2: { value: new THREE.Color(color2) } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime; uniform vec3 uC1, uC2; varying vec2 vUv;
+      void main(){
+        vec2 p = vUv * 2.0 - 1.0; float r = length(p); float a = atan(p.y, p.x);
+        float rings = 0.0;
+        rings += smoothstep(0.006, 0.0, abs(r - 0.98));
+        rings += smoothstep(0.004, 0.0, abs(r - 0.9)) * step(0.5, fract(a * 6.0 / 6.2831 + uTime * 0.05));
+        rings += smoothstep(0.003, 0.0, abs(r - 0.62)) * 0.8;
+        rings += smoothstep(0.012, 0.0, abs(r - 0.3)) * (0.5 + 0.5 * sin(a * 24.0 - uTime * 2.0));
+        float ticks = step(0.92, fract(a * 72.0 / 6.2831)) * smoothstep(0.0, 0.01, r - 0.92) * smoothstep(0.96, 0.95, r);
+        float wave = smoothstep(0.03, 0.0, abs(r - fract(uTime * 0.18))) * (1.0 - r) * 1.5;
+        float v = rings + ticks * 0.8 + wave;
+        vec3 col = mix(uC1, uC2, smoothstep(0.2, 1.0, r) * (0.5 + 0.5 * sin(a + uTime * 0.3)));
+        v *= step(r, 1.0);
+        gl_FragColor = vec4(col * v * 3.0, clamp(v, 0.0, 1.0));
+      }`,
+  });
+}
+
+/* ---------------- Light beam / volumetric cone ---------------- */
+export function beamMaterial(time, { color = 0x35e0ff, intensity = 1.5 } = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uI: { value: intensity } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uI; uniform vec3 uColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      ${NOISE}
+      void main(){
+        float facing = pow(abs(dot(normalize(vN), normalize(vV))), 1.5);
+        float n = fbm(vec3(vUv.x * 6.0, vUv.y * 3.0 - uTime * 0.4, uTime * 0.1));
+        float fall = pow(1.0 - vUv.y, 1.2);
+        float a = facing * fall * (0.35 + n * 0.65) * 0.55;
+        gl_FragColor = vec4(uColor * uI, a);
+      }`,
+  });
+}
+
+/* ---------------- Floating dust / embers ---------------- */
+export function dustMaterial(time, { color = 0x9fdcff, size = 60, box = new THREE.Vector3(80, 30, 80) } = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: time, uColor: { value: new THREE.Color(color) }, uSize: { value: size }, uBox: { value: box }, uCam: { value: new THREE.Vector3() }, uPR: { value: 1 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime, uSize, uPR; uniform vec3 uBox, uCam; attribute float aSeed; varying float vA;
+      void main(){
+        vec3 p = position * uBox;
+        p += vec3(sin(uTime * 0.2 + aSeed * 6.0) * 1.5, uTime * (0.15 + aSeed * 0.25), cos(uTime * 0.17 + aSeed * 9.0) * 1.5);
+        p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = uSize * uPR * (0.4 + aSeed) / -mv.z;
+        vA = (0.4 + 0.6 * sin(uTime * (1.0 + aSeed * 2.0) + aSeed * 40.0)) * smoothstep(60.0, 5.0, -mv.z);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; varying float vA;
+      void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(uColor * 2.0, a); }`,
+  });
+}
+
+/* ---------------- Procedural building windows on a PBR material ---------------- */
+// Patches MeshStandardMaterial so windows/panel lights come from world position.
+// Works with InstancedMesh too. Lights flicker on/off slowly like a living city.
+export function buildingMaterial(time, {
+  color = 0x0c1222, metalness = 0.75, roughness = 0.32, win = [2.2, 3.6], lit = 0.38,
+  warm = 0xffc27a, cool = 0x6fd8ff, accent = 0xff4fd8, intensity = 1.6, band = 0.0, envMapIntensity = 1.0,
+} = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      uTime: time, uWin: { value: new THREE.Vector2(...win) }, uLit: { value: lit }, uWarm: { value: new THREE.Color(warm) },
+      uCool: { value: new THREE.Color(cool) }, uAccent: { value: new THREE.Color(accent) }, uWI: { value: intensity }, uBand: { value: band },
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 bwp = vec4(transformed, 1.0); vec3 bwn = objectNormal;
+        #ifdef USE_INSTANCING
+          bwp = instanceMatrix * bwp; bwn = mat3(instanceMatrix) * bwn;
+        #endif
+        vWP = (modelMatrix * bwp).xyz; vWN = normalize(mat3(modelMatrix) * bwn);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWP; varying vec3 vWN; uniform float uTime, uLit, uWI, uBand; uniform vec2 uWin; uniform vec3 uWarm, uCool, uAccent;
+        float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        vec3 an = abs(vWN); float side = step(an.y, 0.6);
+        vec2 wuv = an.x > an.z ? vec2(vWP.z, vWP.y) : vec2(vWP.x, vWP.y);
+        float faceSeed = an.x > an.z ? sign(vWN.x) * 3.1 : sign(vWN.z) * 7.7;
+        vec2 cell = wuv / uWin; vec2 id = floor(cell); vec2 f = fract(cell);
+        float frame = step(0.14, f.x) * step(f.x, 0.86) * step(0.22, f.y) * step(f.y, 0.82);
+        float h = bh(id + faceSeed * 11.0 + floor(vWP.x * 0.013) * 5.0 + floor(vWP.z * 0.013) * 9.0);
+        float slow = bh(id + floor(uTime * 0.05 + h * 20.0));
+        float on = step(1.0 - uLit, h) * step(0.06, slow);
+        float hue = bh(id * 1.7 + 3.0);
+        vec3 wc = hue < 0.55 ? uWarm : (hue < 0.9 ? uCool : uAccent);
+        float inner = 0.55 + 0.45 * bh(id + 9.0);
+        float winMask = frame * side;
+        roughnessFactor = mix(roughnessFactor, 0.06, winMask);
+        float bandMask = uBand > 0.0 ? smoothstep(0.475, 0.49, abs(fract(vWP.y / uBand) - 0.5)) * side : 0.0;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 1.8;`);
+  };
+  m.customProgramCacheKey = () => `bld-${win.join('x')}-${lit}-${band}`;
+  return m;
+}

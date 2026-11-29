@@ -1,0 +1,257 @@
+// The hub: Central Plaza + the Grand Concourse lined with towers and doors.
+import * as THREE from 'three';
+import { baseWorld, bakeEnvironment, emissive, addFloorGlow } from './common.js';
+import { buildingMaterial, hologramMaterial, energyDoorMaterial, flowLineMaterial, ringDecalMaterial, beamMaterial, MOON_DIR } from '../engine/shaders.js';
+import { panelFloor, glowTexture, signTexture } from '../engine/textures.js';
+
+export const DOORS = [
+  { id: 'command', side: -1, slot: 0, title: 'COMMAND NEXUS', sub: 'Messages · Comms', color: 0x35e0ff, world: 'command' },
+  { id: 'news', side: 1, slot: 0, title: 'PRISM NEWSROOM', sub: 'World · USA · Markets', color: 0xff4fd8, world: 'news' },
+  { id: 's3', side: -1, slot: 1, title: 'SECTOR 03', sub: 'Sealed · coming soon', color: 0x8a7dff },
+  { id: 's4', side: 1, slot: 1, title: 'SECTOR 04', sub: 'Sealed · coming soon', color: 0xffb36b },
+  { id: 's5', side: -1, slot: 2, title: 'SECTOR 05', sub: 'Sealed · coming soon', color: 0x4dffa6 },
+  { id: 's6', side: 1, slot: 2, title: 'SECTOR 06', sub: 'Sealed · coming soon', color: 0x35e0ff },
+  { id: 's7', side: -1, slot: 3, title: 'SECTOR 07', sub: 'Sealed · coming soon', color: 0xff4fd8 },
+  { id: 's8', side: 1, slot: 3, title: 'SECTOR 08', sub: 'Sealed · coming soon', color: 0x8a7dff },
+];
+const FRONT = 24;                         // distance of building facades from the centerline
+const slotZ = (s) => -62 - s * 48;        // door positions along the concourse
+const END_Z = -232;                        // end of the walkable concourse
+const PLAZA_R = 36;
+
+export function createHub(ctx) {
+  const { time, quality } = ctx;
+  const w = baseWorld(ctx, { name: 'Grand Concourse', fogDensity: 0.0042, dust: { color: 0xa9d8ff, count: 1600 } });
+  const S = w.scene;
+  S.fog.density = 0.0032;
+  const glow = glowTexture();
+
+  /* ---------- lighting ---------- */
+  S.add(new THREE.HemisphereLight(0x6f7dff, 0x120818, 0.55));
+  const moon = new THREE.DirectionalLight(0xc8d6ff, 1.6);
+  moon.castShadow = quality.shadows;
+  if (quality.shadows) {
+    moon.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+    const sc = moon.shadow.camera; sc.left = sc.bottom = -70; sc.right = sc.top = 70; sc.near = 1; sc.far = 400;
+    moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.6; moon.shadow.radius = 3;
+  }
+  S.add(moon, moon.target);
+  w.updaters.push((t, dt, cam) => { moon.target.position.set(cam.position.x, 0, cam.position.z); moon.position.copy(moon.target.position).addScaledVector(MOON_DIR, 200); });
+
+  /* ---------- ground: elevated platform over the city ---------- */
+  const tiles = panelFloor({ tiles: 4, base: [13, 16, 27], seed: 11, quality: quality.name });
+  for (const t of [tiles.map, tiles.normalMap, tiles.roughnessMap]) t.repeat.set(15, 37.5);
+  const floorMat = new THREE.MeshStandardMaterial({ map: tiles.map, normalMap: tiles.normalMap, roughnessMap: tiles.roughnessMap, metalness: 0.55, roughness: 0.55, envMapIntensity: 1.2 });
+  floorMat.normalScale.set(0.8, 0.8);
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(120, 6, 300), floorMat);
+  plat.position.set(0, -3, -150); plat.receiveShadow = true; S.add(plat);
+  // plaza disc extends past the platform toward the city edge
+  const plazaMat = floorMat.clone(); plazaMat.map = tiles.map.clone(); plazaMat.map.repeat.set(10, 10); plazaMat.normalMap = tiles.normalMap.clone(); plazaMat.normalMap.repeat.set(10, 10);
+  plazaMat.roughnessMap = tiles.roughnessMap.clone(); plazaMat.roughnessMap.repeat.set(10, 10);
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(PLAZA_R + 4, PLAZA_R + 1, 6, 96), plazaMat);
+  plaza.position.set(0, -2.99, 0); plaza.receiveShadow = true; S.add(plaza);
+  // glowing platform edges
+  const edgeMat = emissive(0x35e0ff, 4);
+  const edgeRing = new THREE.Mesh(new THREE.TorusGeometry(PLAZA_R + 4, 0.12, 8, 160), edgeMat); edgeRing.rotation.x = Math.PI / 2; edgeRing.position.y = 0.02; S.add(edgeRing);
+  for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 300), edgeMat); e.position.set(sx * 60, 0, -150); S.add(e); }
+
+  /* ---------- plaza decal + crystal monument ---------- */
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(PLAZA_R * 2, PLAZA_R * 2), ringDecalMaterial(time)); decal.rotation.x = -Math.PI / 2; decal.position.y = 0.04; S.add(decal);
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.2, 0.8, 64), new THREE.MeshStandardMaterial({ color: 0x0a0f1e, metalness: 0.9, roughness: 0.2 }));
+  pedestal.position.y = 0.4; pedestal.castShadow = pedestal.receiveShadow = true; S.add(pedestal);
+  const pedRing = new THREE.Mesh(new THREE.TorusGeometry(3.45, 0.06, 8, 96), emissive(0xff4fd8, 6)); pedRing.rotation.x = Math.PI / 2; pedRing.position.y = 0.82; S.add(pedRing);
+  const crystalMat = quality.transmission
+    ? new THREE.MeshPhysicalMaterial({ color: 0xbfefff, metalness: 0, roughness: 0.05, transmission: 1, thickness: 2.5, ior: 1.6, iridescence: 1, iridescenceIOR: 1.3, emissive: 0x1a6cff, emissiveIntensity: 0.6, envMapIntensity: 2.5 })
+    : new THREE.MeshPhysicalMaterial({ color: 0x6fd8ff, metalness: 0.2, roughness: 0.05, clearcoat: 1, iridescence: 1, emissive: 0x1a6cff, emissiveIntensity: 1.2, envMapIntensity: 2.5, transparent: true, opacity: 0.9 });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(2.2, 0), crystalMat); crystal.scale.set(1, 1.8, 1); crystal.position.y = 7; crystal.castShadow = true; S.add(crystal);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), emissive(0x9ff3ff, 10)); core.position.copy(crystal.position); S.add(core);
+  const orbit = new THREE.Group(); orbit.position.y = 7; S.add(orbit);
+  for (let i = 0; i < 3; i++) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(3.4 + i * 0.9, 0.035, 8, 128), emissive(i === 1 ? 0xff4fd8 : 0x35e0ff, 5));
+    r.rotation.set(Math.PI / 2 + i * 0.5, i * 0.8, 0); orbit.add(r);
+  }
+  const shards = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.22), emissive(0xbff6ff, 6), 40); orbit.add(shards);
+  const crystalLight = new THREE.PointLight(0x58c8ff, 220, 40, 2); crystalLight.position.y = 6; S.add(crystalLight);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 3.2, 7, 48, 1, true), beamMaterial(time, { color: 0x58c8ff, intensity: 1.2 }));
+  beam.position.y = 3.9; beam.rotation.x = Math.PI; S.add(beam);
+  w.colliders.push({ type: 'circle', x: 0, z: 0, r: 4.2 });
+  const dummy = new THREE.Object3D();
+  w.updaters.push((t) => {
+    crystal.rotation.y = t * 0.35; crystal.position.y = 7 + Math.sin(t * 0.8) * 0.35; core.position.y = crystal.position.y; core.rotation.y = -t;
+    orbit.rotation.y = t * 0.12; orbit.children[0].rotation.z = t * 0.4; orbit.children[1].rotation.z = -t * 0.3; orbit.children[2].rotation.x = Math.PI / 2 + t * 0.2;
+    for (let i = 0; i < 40; i++) {
+      const a = i / 40 * Math.PI * 2 + t * (0.2 + (i % 5) * 0.03), r = 4.6 + (i % 7) * 0.35;
+      dummy.position.set(Math.cos(a) * r, Math.sin(t * 0.7 + i) * 1.2, Math.sin(a) * r); dummy.rotation.set(t + i, t * 0.5 + i, 0); dummy.updateMatrix(); shards.setMatrixAt(i, dummy.matrix);
+    }
+    shards.instanceMatrix.needsUpdate = true;
+    crystalLight.intensity = 200 + Math.sin(t * 1.6) * 40;
+  });
+
+  /* ---------- plaza pylons ring ---------- */
+  const pylonMat = new THREE.MeshStandardMaterial({ color: 0x0b1020, metalness: 0.9, roughness: 0.25 });
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2; if (Math.abs(a - Math.PI * 1.5) < 0.5) continue; // gap toward the concourse (-z)
+    const x = Math.cos(a) * (PLAZA_R + 1), z = Math.sin(a) * (PLAZA_R + 1);
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4, 0.5), pylonMat); p.position.set(x, 2, z); p.castShadow = true; S.add(p); w.colliders.push({ type: 'circle', x, z, r: 0.4 });
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.2, 0.52), emissive(i % 2 ? 0xff4fd8 : 0x35e0ff, 5)); l.position.set(x, 3.6, z); S.add(l);
+    addFloorGlow(S, glow, x, z, 6, i % 2 ? 0xff4fd8 : 0x35e0ff, 0.35);
+  }
+
+  /* ---------- the Grand Concourse walkway ---------- */
+  const laneMat = new THREE.MeshStandardMaterial({ color: 0x05070e, metalness: 0.85, roughness: 0.12, envMapIntensity: 1.6 });
+  const lane = new THREE.Mesh(new THREE.PlaneGeometry(14, -END_Z - PLAZA_R + 30), laneMat);
+  lane.rotation.x = -Math.PI / 2; lane.position.set(0, 0.015, (END_Z - PLAZA_R) / 2 - 10); lane.receiveShadow = true; S.add(lane);
+  const laneLen = -END_Z - PLAZA_R + 30;
+  for (const [x, c, sp] of [[-7.2, 0x35e0ff, 0.5], [7.2, 0xff4fd8, 0.5], [-2.4, 0x35e0ff, 0.9], [2.4, 0x35e0ff, 0.9]]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x) > 5 ? 0.28 : 0.1, laneLen), flowLineMaterial(time, { color: c, speed: sp, density: laneLen / 14, base: Math.abs(x) > 5 ? 0.6 : 0.15 }));
+    strip.rotation.x = -Math.PI / 2; strip.position.set(x, 0.03, lane.position.z); S.add(strip);
+  }
+
+  /* ---------- lamps along the concourse ---------- */
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x0c1222, metalness: 0.9, roughness: 0.3 });
+  const lampGeo = new THREE.CylinderGeometry(0.09, 0.16, 7, 12), headGeo = new THREE.BoxGeometry(2.4, 0.12, 0.4);
+  for (let z = -42; z > END_Z; z -= 24) for (const sx of [-1, 1]) {
+    const x = sx * 9.5;
+    const pole = new THREE.Mesh(lampGeo, lampMat); pole.position.set(x, 3.5, z); pole.castShadow = true; S.add(pole); w.colliders.push({ type: 'circle', x, z, r: 0.2 });
+    const head = new THREE.Mesh(headGeo, lampMat); head.position.set(x - sx * 1.0, 7, z); S.add(head);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.25), emissive(0xdff6ff, 9)); bar.position.set(x - sx * 1.0, 6.93, z); S.add(bar);
+    addFloorGlow(S, glow, x - sx * 1.5, z, 9, 0xb8e6ff, 0.45);
+  }
+
+  /* ---------- buildings + doors ---------- */
+  const palettes = [
+    { color: 0x0b1222, warm: 0xffc27a, cool: 0x6fd8ff, accent: 0x35e0ff },
+    { color: 0x120c22, warm: 0xffa8e8, cool: 0x8a7dff, accent: 0xff4fd8 },
+    { color: 0x0a1418, warm: 0xffd59a, cool: 0x4dffd2, accent: 0x4dffa6 },
+  ];
+  const mats = palettes.map((p, i) => buildingMaterial(time, { ...p, lit: 0.32 + i * 0.05, band: 14 + i * 4, win: [2.0 + i * 0.3, 3.4] }));
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x070a14, metalness: 0.95, roughness: 0.22 });
+  w.doors = {};
+  DOORS.forEach((d, i) => {
+    const z = slotZ(d.slot), sx = d.side, active = !!d.world;
+    const g = new THREE.Group(); S.add(g);
+    const mat = mats[i % mats.length];
+    const H = 60 + ((i * 37) % 70), W = 32, D = 40;
+    // main tower with setbacks
+    const add = (geo, m, x, y, zz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, zz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    add(new THREE.BoxGeometry(D, H, W), mat, sx * (FRONT + D / 2), H / 2, z);
+    add(new THREE.BoxGeometry(D * 0.7, H * 0.45, W * 0.75), mat, sx * (FRONT + D * 0.6), H + H * 0.225, z + 2);
+    add(new THREE.BoxGeometry(D * 0.35, H * 0.3, W * 0.4), mat, sx * (FRONT + D * 0.7), H * 1.45 + H * 0.15, z - 3);
+    // vertical light fins on the facade
+    for (const off of [-W / 2 + 1.5, W / 2 - 1.5]) {
+      add(new THREE.BoxGeometry(1.2, H, 1.2), darkMetal, sx * (FRONT + 0.4), H / 2, z + off);
+      add(new THREE.BoxGeometry(0.08, H - 14, 0.3), emissive(d.color, 5), sx * (FRONT - 0.25), H / 2 + 7, z + off);
+    }
+    // rooftop beacon
+    const beacon = add(new THREE.SphereGeometry(0.6, 16, 8), emissive(0xff3355, 12), sx * (FRONT + D * 0.7), H * 1.75 + 0.8, z - 3);
+    w.updaters.push((t) => { beacon.visible = Math.sin(t * 2 + i) > 0.3; });
+
+    // grand portal: recess + frame + canopy + energy door
+    add(new THREE.BoxGeometry(2, 11, 9), new THREE.MeshStandardMaterial({ color: 0x010204, metalness: 0.4, roughness: 0.8 }), sx * (FRONT - 0.2), 5.5, z);
+    const frameMat = emissive(d.color, active ? 6 : 2.5);
+    add(new THREE.BoxGeometry(1.2, 11.6, 0.5), darkMetal, sx * (FRONT - 0.7), 5.8, z - 4.8);
+    add(new THREE.BoxGeometry(1.2, 11.6, 0.5), darkMetal, sx * (FRONT - 0.7), 5.8, z + 4.8);
+    add(new THREE.BoxGeometry(0.15, 11, 0.12), frameMat, sx * (FRONT - 1.35), 5.5, z - 4.55);
+    add(new THREE.BoxGeometry(0.15, 11, 0.12), frameMat, sx * (FRONT - 1.35), 5.5, z + 4.55);
+    add(new THREE.BoxGeometry(0.15, 0.12, 9.2), frameMat, sx * (FRONT - 1.35), 11.05, z);
+    // canopy
+    const canopy = add(new THREE.BoxGeometry(8, 0.5, 14), darkMetal, sx * (FRONT - 4), 12.6, z);
+    canopy.rotation.z = sx * 0.06;
+    add(new THREE.BoxGeometry(7.6, 0.06, 0.12), emissive(d.color, 6), sx * (FRONT - 4), 12.3, z - 6.8);
+    add(new THREE.BoxGeometry(7.6, 0.06, 0.12), emissive(d.color, 6), sx * (FRONT - 4), 12.3, z + 6.8);
+    for (const off of [-6.4, 6.4]) { add(new THREE.CylinderGeometry(0.28, 0.4, 12.4, 16), darkMetal, sx * (FRONT - 7.4), 6.2, z + off); w.colliders.push({ type: 'circle', x: sx * (FRONT - 7.4), z: z + off, r: 0.45 }); }
+    const doorMat = energyDoorMaterial(time, { color: d.color, locked: !active });
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(9, 11), doorMat); door.position.set(sx * (FRONT - 1.25), 5.5, z); door.rotation.y = Math.PI / 2; g.add(door);
+    // holographic sign floating above the canopy
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.5), hologramMaterial(time, { color: d.color, map: signTexture(d.title, d.sub, { accent: '#' + new THREE.Color(d.color).getHexString() }), intensity: 2.6 }));
+    sign.position.set(sx * (FRONT - 3), 15.5, z); sign.rotation.y = -sx * Math.PI / 2; g.add(sign);
+    addFloorGlow(S, glow, sx * (FRONT - 3), z, 14, d.color, active ? 0.6 : 0.3);
+    if (active) { const pl = new THREE.PointLight(d.color, 140, 26, 2); pl.position.set(sx * (FRONT - 4), 6, z); S.add(pl); }
+    w.colliders.push({ type: 'box', minX: sx > 0 ? FRONT - 1.4 : -FRONT - D, maxX: sx > 0 ? FRONT + D : -FRONT + 1.4, minZ: z - W / 2, maxZ: z + W / 2 });
+    // interactable
+    const at = new THREE.Vector3(sx * (FRONT - 2.5), 1.7, z);
+    w.interactables.push({ pos: at, radius: 6, label: active ? `Enter ${titleCase(d.title)}` : `${titleCase(d.title)} · sealed`, locked: !active, action: active ? { type: 'goto', world: d.world, spawn: 'entry' } : { type: 'toast', text: 'This sector is sealed. New spaces are coming soon.' }, door: doorMat });
+    w.spawns[`door-${d.id}`] = { pos: [sx * (FRONT - 6), 0, z], yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2 };
+    w.doors[d.id] = doorMat;
+
+    // crystal planters between buildings
+    if (d.slot < 3) {
+      const gz = z - 24;
+      add(new THREE.BoxGeometry(5, 1, 10), darkMetal, sx * (FRONT - 1), 0.5, gz);
+      const cm = new THREE.MeshPhysicalMaterial({ color: d.color, emissive: d.color, emissiveIntensity: 0.8, metalness: 0.1, roughness: 0.1, clearcoat: 1 });
+      for (let k = 0; k < 5; k++) { const c = add(new THREE.ConeGeometry(0.5 + (k % 2) * 0.3, 3 + (k * 1.7) % 4, 5), cm, sx * (FRONT - 1 + ((k % 3) - 1) * 1.2), 2.5, gz - 3.5 + k * 1.7); c.rotation.z = ((k % 3) - 1) * 0.25; }
+      w.colliders.push({ type: 'box', minX: sx * (FRONT - 1) - 2.6, maxX: sx * (FRONT - 1) + 2.6, minZ: gz - 5.1, maxZ: gz + 5.1 });
+    }
+  });
+
+  /* ---------- the Spire at the end ---------- */
+  const spire = new THREE.Group(); spire.position.set(0, 0, END_Z - 40); S.add(spire);
+  const sMat = buildingMaterial(time, { color: 0x0b0f20, lit: 0.55, win: [1.6, 2.6], band: 9, accent: 0x35e0ff });
+  const tiers = [[26, 40], [20, 70], [14, 100], [8, 140]];
+  let y = 0; tiers.forEach(([r, h], i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 8), sMat); m.position.y = y + h / 2; m.castShadow = true; spire.add(m); y += h;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.88, 0.25, 8, 64), emissive(i % 2 ? 0xff4fd8 : 0x35e0ff, 6)); ring.rotation.x = Math.PI / 2; ring.position.y = y; spire.add(ring); });
+  const needle = new THREE.Mesh(new THREE.ConeGeometry(3, 60, 8), sMat); needle.position.y = y + 30; spire.add(needle);
+  const skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 1.2, 600, 32, 1, true), beamMaterial(time, { color: 0x6fd8ff, intensity: 1.4 }));
+  skyBeam.position.y = y + 60 + 300; spire.add(skyBeam);
+  const gate = new THREE.Mesh(new THREE.TorusGeometry(16, 0.6, 12, 96, Math.PI), emissive(0x35e0ff, 5)); gate.position.set(0, 0, END_Z - 6); S.add(gate);
+  const gateHolo = new THREE.Mesh(new THREE.CircleGeometry(15.4, 64, 0, Math.PI), hologramMaterial(time, { color: 0x35e0ff, intensity: 0.6, opacity: 0.5 })); gateHolo.position.copy(gate.position); S.add(gateHolo);
+  w.updaters.push((t) => { needle.rotation.y = t * 0.1; });
+
+  /* ---------- skyline below and around ---------- */
+  const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), buildingMaterial(time, { color: 0x080c18, lit: 0.42, win: [2.4, 3.2], metalness: 0.6, roughness: 0.45, band: 22 }), quality.skyline);
+  city.receiveShadow = false;
+  let n = 0; const rnd = mulberry(99);
+  while (n < quality.skyline) {
+    const x = (rnd() - 0.5) * 1100, z = (rnd() - 0.5) * 1100 - 120;
+    if (Math.abs(x) < 85 && z > -340 && z < 70) continue;
+    if (Math.hypot(x, z) < 70) continue;
+    const dist = Math.hypot(x, z + 110);
+    const wdt = 14 + rnd() * 26, dep = 14 + rnd() * 26, h = 60 + rnd() * 180 + Math.max(0, 260 - dist * 0.5) * rnd();
+    dummy.position.set(x, -170 + h / 2, z); dummy.rotation.set(0, (rnd() < 0.2 ? rnd() : 0), 0); dummy.scale.set(wdt, h, dep); dummy.updateMatrix();
+    city.setMatrixAt(n++, dummy.matrix);
+  }
+  S.add(city);
+  // light haze below the platform
+  const haze = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ color: 0x40124a, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
+  haze.rotation.x = -Math.PI / 2; haze.position.y = -150; S.add(haze);
+
+  /* ---------- flying traffic ---------- */
+  const tCount = quality.traffic;
+  const cars = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true }), tCount);
+  const lanes = [];
+  for (let i = 0; i < tCount; i++) {
+    const axis = i % 3 === 0 ? 'x' : 'z';
+    lanes.push({ axis, a: axis === 'z' ? (rnd() < 0.5 ? -1 : 1) * (70 + rnd() * 180) : -60 - rnd() * 300, h: 18 + rnd() * 70, speed: (rnd() < 0.5 ? -1 : 1) * (25 + rnd() * 35), o: rnd() * 900 });
+    cars.setColorAt(i, new THREE.Color().setRGB(...(rnd() < 0.5 ? [4, 1.2, 1.0] : [1.6, 3, 4.5])));
+  }
+  S.add(cars);
+  w.updaters.push((t) => {
+    for (let i = 0; i < tCount; i++) {
+      const L = lanes[i]; const s = ((L.o + t * L.speed) % 900 + 900) % 900 - 450;
+      if (L.axis === 'z') { dummy.position.set(L.a, L.h, s - 110); dummy.scale.set(0.8, 0.5, 3.5); }
+      else { dummy.position.set(s, L.h, L.a); dummy.scale.set(3.5, 0.5, 0.8); }
+      dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); cars.setMatrixAt(i, dummy.matrix);
+    }
+    cars.instanceMatrix.needsUpdate = true;
+  });
+
+  /* ---------- bounds & spawns ---------- */
+  w.bounds.push({ type: 'circle', x: 0, z: 0, r: PLAZA_R + 3.5 });
+  w.bounds.push({ type: 'box', minX: -FRONT + 0.5, maxX: FRONT - 0.5, minZ: END_Z, maxZ: -20 });
+  w.spawns.default = { pos: [0, 0, 22], yaw: 0 };
+  w.locate = (p) => (Math.hypot(p.x, p.z) < PLAZA_R ? 'Central Plaza' : 'Grand Concourse');
+
+  // animate doors when approached
+  w.updaters.push((t, dt, cam) => {
+    for (const it of w.interactables) {
+      const near = !it.locked && it.pos.distanceTo(cam.position) < 9 ? 1 : 0;
+      const u = it.door.uniforms.uOpen; u.value += (near * 0.6 - u.value) * Math.min(1, dt * 4);
+    }
+  });
+
+  bakeEnvironment(ctx, w);
+  return w;
+}
+
+function titleCase(s) { return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()); }
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
