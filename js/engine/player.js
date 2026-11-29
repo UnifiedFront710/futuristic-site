@@ -84,7 +84,7 @@ export class Player {
     if (on && this.grounded && (k.has('Space') || this.jumpQueued)) { this.vy = JUMP; this.grounded = false; }
     this.jumpQueued = false;
     this.vy -= GRAVITY * dt; this.pos.y += this.vy * dt;
-    if (this.pos.y <= 0) { if (!this.grounded && this.vy < -3) this.land = Math.min(1, -this.vy / 12); this.pos.y = 0; this.vy = 0; this.grounded = true; }
+    if (this.pos.y <= 0) { if (!this.grounded && this.vy < -3) { this.land = Math.min(1, -this.vy / 12); this.onLand?.(this.land); } this.pos.y = 0; this.vy = 0; this.grounded = true; }
 
     // move with sliding against bounds, then push out of obstacles
     const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;

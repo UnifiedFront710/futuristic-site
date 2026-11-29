@@ -51,8 +51,9 @@ export function createHub(ctx) {
   const plat = new THREE.Mesh(new THREE.BoxGeometry(120, 6, 300), streetMat);
   plat.position.set(0, -3, -150); plat.receiveShadow = true; S.add(plat);
   // plaza disc extends past the platform toward the city edge
-  const plazaMat = floorMat.clone(); plazaMat.map = tiles.map.clone(); plazaMat.map.repeat.set(10, 10); plazaMat.normalMap = tiles.normalMap.clone(); plazaMat.normalMap.repeat.set(10, 10);
-  plazaMat.roughnessMap = tiles.roughnessMap.clone(); plazaMat.roughnessMap.repeat.set(10, 10);
+  // the plaza: weathered concrete paving, a little damp so it catches the light
+  const paving = pbrSet('square_floor_patern_01', 24, 24);
+  const plazaMat = new THREE.MeshStandardMaterial({ ...paving, color: 0xb0b4c4, metalness: 0.05, roughness: 0.5, envMapIntensity: 1.8 });
   const plaza = new THREE.Mesh(new THREE.CylinderGeometry(PLAZA_R + 4, PLAZA_R + 1, 6, 96), plazaMat);
   plaza.position.set(0, -2.99, 0); plaza.receiveShadow = true; S.add(plaza);
   // glowing platform edges
@@ -91,6 +92,19 @@ export function createHub(ctx) {
     shards.instanceMatrix.needsUpdate = true;
     crystalLight.intensity = 200 + Math.sin(t * 1.6) * 40;
   });
+
+  /* ---------- picnic tables and plants around the plaza (your models) ---------- */
+  {
+    const L = new GLTFLoader();
+    const put = (name, spots) => L.load(`assets/models/${name}.glb`, (g) => spots.forEach(([x, z, ry, sc]) => {
+      const o = g.scene.clone(true); o.traverse((c) => { if (c.isMesh) c.castShadow = c.receiveShadow = true; });
+      o.position.set(x, 0, z); o.rotation.y = ry; o.scale.setScalar(sc); S.add(o);
+      o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o);
+      w.colliders.push({ type: 'box', minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z });
+    }));
+    put('wooden_picnic_table', [[-21, 14, 0.35, 1], [22, 12, -0.5, 1], [-14, 25, 1.2, 1]]);
+    put('potted_plant_02', [[-25.5, 9, 0, 2.2], [26.5, 7, 1, 2.2], [-18, 28.5, 2, 2.2], [18, 27, 0.5, 2.4]]);
+  }
 
   /* ---------- plaza pylons ring ---------- */
   const pylonMat = new THREE.MeshStandardMaterial({ color: 0x0b1020, metalness: 0.9, roughness: 0.25 });

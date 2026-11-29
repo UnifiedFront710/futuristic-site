@@ -7,6 +7,9 @@ import { createLoft } from './world/loft.js';
 import { createFoundry } from './world/foundry.js';
 import { UI } from './ui/ui.js';
 import { store } from './data/store.js';
+import { Sound } from './engine/audio.js';
+
+const sound = new Sound();
 
 const PRESETS = {
   low:    { name: 'low',    pixelRatio: 0.75, shadows: false, shadowSize: 1024, smaa: false, particles: 0.3, skyline: 220, traffic: 40,  transmission: false, bloom: 0.5 },
@@ -35,6 +38,7 @@ $('#callsign').addEventListener('keydown', (e) => { if (e.key === 'Enter') start
 async function start() {
   const name = $('#callsign').value.trim().replace(/[^\w .-]/g, '').slice(0, 20) || 'Traveler';
   store.setMe(name);
+  sound.start();   // audio may only begin after a click
   const choice = $('#quality').value; try { localStorage.setItem('nexus.quality', choice); } catch {}
   if (app) { app.player.enabled = true; $('#start').hidden = true; $('#hud').hidden = false; if (!isTouch) app.player.lock(); return; }
   $('#enter').disabled = true; $('#loading').textContent = 'Building the city…';
@@ -67,7 +71,7 @@ function boot(quality) {
     if (transitioning) return; transitioning = true;
     $('#fade').classList.add('on');
     setTimeout(() => {
-      current = worlds[worldId]; current.load?.(); post.setScene(current.scene);
+      current = worlds[worldId]; current.load?.(); post.setScene(current.scene); sound.setSpace(worldId);
       player.place(current.spawns[spawn] ?? current.spawns.default ?? current.spawns.entry);
       current.redraw?.();
       setTimeout(() => { $('#fade').classList.remove('on'); transitioning = false; }, 120);
@@ -84,6 +88,8 @@ function boot(quality) {
       if (a.open === 'terminal') ui.openTerminal(a.tab); else ui.openNews(a.cat);
     }
   };
+  player.onLand = (s) => sound.land(s);
+  addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.target.closest?.('input, textarea, select')) ui.toast(sound.toggle() ? 'Sound off (M)' : 'Sound on (M)'); });
   ui.onClose = () => { player.enabled = true; if (!isTouch) player.lock(); };
   player.onLockChange = (locked) => { $('#paused').hidden = locked || isTouch || ui.isOpen || !player.enabled; };
 
@@ -100,6 +106,7 @@ function boot(quality) {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     ctx.time.value = t;
     player.update(dt, current.colliders, current.bounds);
+    sound.update(dt, player.speed, player.grounded);
     current.update(t, dt, camera);
     if (current === worlds.hub && player.pos.z < -80) { worlds.loft.load(); worlds.foundry.load(); }   // start fetching furniture as you approach
 
