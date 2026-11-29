@@ -106,6 +106,41 @@ export function createHub(ctx) {
     put('potted_plant_02', [[-25.5, 9, 0, 2.2], [26.5, 7, 1, 2.2], [-18, 28.5, 2, 2.2], [18, 27, 0.5, 2.4]]);
   }
 
+  /* ---------- street furniture (Poly Haven models, loaded after the city appears) ---------- */
+  {
+    const L = new GLTFLoader(), R = mulberry(777);
+    const place = (name, spots, { collide = true, glow = null } = {}) => L.load(`assets/models/${name}.glb`, (g) => spots.forEach(([x, y, z, ry, sc = 1]) => {
+      const o = g.scene.clone(true);
+      o.traverse((c) => {
+        if (!c.isMesh) return; c.castShadow = c.receiveShadow = true;
+        if (glow && /glass|bulb|light|lamp/i.test(c.material?.name || '')) { c.material = c.material.clone(); c.material.emissive = new THREE.Color(glow); c.material.emissiveIntensity = 2.2; }
+      });
+      o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(sc); S.add(o);
+      if (collide) { o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); w.colliders.push({ type: 'box', minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z }); }
+    }));
+    // parked cars under covers, nose to tail along both curbs, between the entrances
+    const cars = [];
+    for (const sx of [-1, 1]) for (let s = 0; s < 4; s++) { const zc = slotZ(s) - 24; for (let k = 0; k < 2; k++) if (R() < 0.8) cars.push([sx * 5.4, 0, zc - 3 + k * 5.6 + R() * 0.6, (R() < 0.5 ? 0 : Math.PI) + (R() - 0.5) * 0.05]); }
+    place('covered_car', cars);
+    // concrete barriers closing the road before the gate
+    place('concrete_road_barrier', [-5.6, -3.9, -2.2, 2.2, 3.9, 5.6].map((x) => [x, 0, END_Z + 2.5, (R() - 0.5) * 0.15]));
+    // trash cans by every other street lamp, utility boxes against building fronts
+    const cans = []; let li = 0;
+    for (let z = -42; z > END_Z; z -= 24) for (const sx of [-1, 1]) if ((li++ % 3) === 0) cans.push([sx * 10.6, 0, z + 1.6, sx * Math.PI / 2 + R() * 0.4]);
+    place('metal_trash_can', cans);
+    place('utility_box_02', [0, 1, 2].flatMap((s) => [[-(FRONT - 0.5), 0, slotZ(s) - 11, Math.PI / 2], [FRONT - 0.5, 0, slotZ(s) + 12, -Math.PI / 2]]).filter((_, i) => i !== 3));
+    // wall-mounted air conditioners above the shops (not on the factory)
+    const ac = [];
+    for (const d of DOORS) { if (d.factory) continue; const z = slotZ(d.slot), sx = d.side;
+      for (let k = 0; k < 3; k++) ac.push([sx * (FRONT - 0.25), 6.4 + Math.floor(R() * 4) * 3.4, z + (R() < 0.5 ? -1 : 1) * (6 + R() * 8), -sx * Math.PI / 2]); }
+    place('exterior_aircon_unit', ac, { collide: false });
+    // the plaza: heritage lamp posts, a coffee cart and café tables
+    place('street_lamp_01', [[-27, 0, 8, 0.6], [27, 0, 10, -0.6], [-20, 0, 27, 2.2], [20, 0, 26, -2.2]], { glow: 0xffc890 });
+    place('CoffeeCart_01', [[14, 0, 21, -2.4]]);
+    place('outdoor_table_chair_set_01', [[10, 0, 24, 0.3], [17.5, 0, 26.5, 1.1], [11.5, 0, 28.5, -0.6]]);
+    for (const [x, z] of [[-27, 8], [27, 10], [-20, 27], [20, 26]]) addFloorGlow(S, glow, x, z, 8, 0xffc890, 0.5);
+  }
+
   /* ---------- plaza pylons ring ---------- */
   const pylonMat = new THREE.MeshStandardMaterial({ color: 0x0b1020, metalness: 0.9, roughness: 0.25 });
   for (let i = 0; i < 16; i++) {
@@ -271,9 +306,14 @@ export function createHub(ctx) {
     // crystal planters between buildings
     if (d.slot < 3) {
       const gz = z - 24;
-      add(new THREE.BoxGeometry(5, 1, 10), darkMetal, sx * (FRONT - 1), 0.5, gz);
-      const cm = new THREE.MeshPhysicalMaterial({ color: d.color, emissive: d.color, emissiveIntensity: 0.8, metalness: 0.1, roughness: 0.1, clearcoat: 1 });
-      for (let k = 0; k < 5; k++) { const c = add(new THREE.ConeGeometry(0.5 + (k % 2) * 0.3, 3 + (k * 1.7) % 4, 5), cm, sx * (FRONT - 1 + ((k % 3) - 1) * 1.2), 2.5, gz - 3.5 + k * 1.7); c.rotation.z = ((k % 3) - 1) * 0.25; }
+      add(new THREE.BoxGeometry(5, 1, 10), planterMat(), sx * (FRONT - 1), 0.5, gz);
+      add(new THREE.BoxGeometry(4.6, 0.05, 9.6), soilMat(), sx * (FRONT - 1), 1.0, gz);
+      // real plants in the planter, uplit warmly from the soil
+      model('potted_plant_02').then((src) => [-3.2, 0, 3.2].forEach((dz, k) => {
+        const o = src.clone(true); o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
+        o.position.set(sx * (FRONT - 1), 1.0, gz + dz); o.rotation.y = k * 2.1 + i; o.scale.setScalar(2.4 + (k % 2) * 0.5); g.add(o);
+      }));
+      addFloorGlow(S, glow, sx * (FRONT - 1), gz, 7, 0xffd0a0, 0.35);
       w.colliders.push({ type: 'box', minX: sx * (FRONT - 1) - 2.6, maxX: sx * (FRONT - 1) + 2.6, minZ: gz - 5.1, maxZ: gz + 5.1 });
     }
   });
@@ -447,6 +487,13 @@ function buildFactory(ctx, w, g, d, z, sx, add) {
   });
   return doorMat;
 }
+
+// shared model cache and planter materials
+const _models = {};
+function model(name) { return (_models[name] ??= new Promise((res, rej) => new GLTFLoader().load(`assets/models/${name}.glb`, (g) => res(g.scene), undefined, rej))); }
+let _planter, _soil;
+function planterMat() { return (_planter ??= new THREE.MeshStandardMaterial({ ...pbrSet('concrete_wall_008', 2, 0.4), color: 0x9a9aa0, roughness: 0.85 })); }
+function soilMat() { return (_soil ??= new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: 1 })); }
 
 function titleCase(s) { return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()); }
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
