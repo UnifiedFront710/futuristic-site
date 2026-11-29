@@ -128,7 +128,8 @@ export function createHub(ctx) {
     { color: 0x120c22, warm: 0xffa8e8, cool: 0x8a7dff, accent: 0xff4fd8 },
     { color: 0x0a1418, warm: 0xffd59a, cool: 0x4dffd2, accent: 0x4dffa6 },
   ];
-  const mats = palettes.map((p, i) => buildingMaterial(time, { ...p, lit: 0.32 + i * 0.05, band: 14 + i * 4, win: [2.0 + i * 0.3, 3.4] }));
+  const brick = pbrSet('exterior_wall_cladding_02', 1, 1);   // repeat handled in the shader (world-space)
+  const mats = palettes.map((p, i) => buildingMaterial(time, { ...p, lit: 0.32 + i * 0.05, band: 14 + i * 4, win: [2.0 + i * 0.3, 3.4], clad: brick, cladTop: 14 }));
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x070a14, metalness: 0.95, roughness: 0.22 });
   w.doors = {};
   DOORS.forEach((d, i) => {

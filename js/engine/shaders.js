@@ -219,12 +219,16 @@ export function dustMaterial(time, { color = 0x9fdcff, size = 60, box = new THRE
 export function buildingMaterial(time, {
   color = 0x0c1222, metalness = 0.75, roughness = 0.32, win = [2.2, 3.6], lit = 0.38,
   warm = 0xffc27a, cool = 0x6fd8ff, accent = 0xff4fd8, intensity = 1.6, band = 0.0, envMapIntensity = 1.0,
+  clad = null, cladTop = 12, cladScale = 2,   // optional photo texture set for the lower floors (world-space mapped)
 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity });
+  if (clad) m.defines = { USE_CLAD: '' };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uTime: time, uWin: { value: new THREE.Vector2(...win) }, uLit: { value: lit }, uWarm: { value: new THREE.Color(warm) },
       uCool: { value: new THREE.Color(cool) }, uAccent: { value: new THREE.Color(accent) }, uWI: { value: intensity }, uBand: { value: band },
+      uClad: { value: clad?.map ?? null }, uCladN: { value: clad?.normalMap ?? null }, uCladR: { value: clad?.roughnessMap ?? null },
+      uCladTop: { value: cladTop }, uCladScale: { value: cladScale },
     });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
@@ -237,7 +241,10 @@ export function buildingMaterial(time, {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWP; varying vec3 vWN; uniform float uTime, uLit, uWI, uBand; uniform vec2 uWin; uniform vec3 uWarm, uCool, uAccent;
-        float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
+        float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+        #ifdef USE_CLAD
+          uniform sampler2D uClad, uCladN, uCladR; uniform float uCladTop, uCladScale;
+        #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         vec3 an = abs(vWN); float side = step(an.y, 0.6);
         vec2 wuv = an.x > an.z ? vec2(vWP.z, vWP.y) : vec2(vWP.x, vWP.y);
@@ -252,10 +259,33 @@ export function buildingMaterial(time, {
         float inner = 0.55 + 0.45 * bh(id + 9.0);
         float winMask = frame * side;
         roughnessFactor = mix(roughnessFactor, 0.06, winMask);
-        float bandMask = uBand > 0.0 ? smoothstep(0.475, 0.49, abs(fract(vWP.y / uBand) - 0.5)) * side : 0.0;`)
+        float bandMask = uBand > 0.0 ? smoothstep(0.475, 0.49, abs(fract(vWP.y / uBand) - 0.5)) * side : 0.0;
+        float cmask = 0.0; vec2 cuv = wuv / 2.0;
+        #ifdef USE_CLAD
+          cmask = step(vWP.y, uCladTop) * side; cuv = wuv / uCladScale;
+          diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uClad, cuv).rgb * 0.8, cmask);
+          roughnessFactor = mix(roughnessFactor, texture2D(uCladR, cuv).g, cmask * (1.0 - winMask));
+          bandMask += smoothstep(0.25, 0.0, abs(vWP.y - uCladTop)) * side;   // neon trim where brick meets tower
+        #endif`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.0, cmask * (1.0 - winMask));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef USE_CLAD
+          if (cmask > 0.5 && winMask < 0.5) {
+            vec3 tn = texture2D(uCladN, cuv).xyz * 2.0 - 1.0;
+            vec3 T = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+            vec3 wn = normalize(T * tn.x + vec3(0.0, 1.0, 0.0) * tn.y + normalize(vWN) * tn.z);
+            normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+          }
+        #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 1.8;`);
+        totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 1.8;
+        #ifdef USE_CLAD
+          // street-level light wash so the brick reads at night (warm near the ground, tinted by the building's neon)
+          float wash = (1.0 - smoothstep(0.0, uCladTop, vWP.y)) * 0.55 + 0.06;
+          totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.72, 0.5), uAccent, 0.35) * wash * cmask * (1.0 - winMask);
+        #endif`);
   };
-  m.customProgramCacheKey = () => `bld-${win.join('x')}-${lit}-${band}`;
+  m.customProgramCacheKey = () => `bld-${clad ? 'clad' : 'plain'}`;
   return m;
 }
