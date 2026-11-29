@@ -123,9 +123,44 @@ export function createHub(ctx) {
   const lane = new THREE.Mesh(new THREE.PlaneGeometry(14, -END_Z - PLAZA_R + 30), laneMat);
   lane.rotation.x = -Math.PI / 2; lane.position.set(0, 0.015, (END_Z - PLAZA_R) / 2 - 10); lane.receiveShadow = true; S.add(lane);
   const laneLen = -END_Z - PLAZA_R + 30;
-  for (const [x, c, sp] of [[-7.2, 0x35e0ff, 0.5], [7.2, 0xff4fd8, 0.5], [-2.4, 0x35e0ff, 0.9], [2.4, 0x35e0ff, 0.9]]) {
+  for (const [x, c, sp] of [[-7.2, 0x35e0ff, 0.5], [7.2, 0xff4fd8, 0.5]]) {   // LED strips set into the curbs
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x) > 5 ? 0.28 : 0.1, laneLen), flowLineMaterial(time, { color: c, speed: sp, density: laneLen / 14, base: Math.abs(x) > 5 ? 0.6 : 0.15 }));
     strip.rotation.x = -Math.PI / 2; strip.position.set(x, 0.03, lane.position.z); S.add(strip);
+  }
+
+  // granite curbs along both edges of the road
+  const curbMat = new THREE.MeshStandardMaterial({ ...pbrSet('concrete_wall_008', laneLen / 2.7, 0.1), color: 0x9a9aa0, roughness: 0.75 });
+  for (const sx of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, laneLen), curbMat); c.position.set(sx * 7.0, 0.08, lane.position.z); c.receiveShadow = true; S.add(c); }
+  // painted road markings: double yellow center line, dashed white lane lines (worn, slightly rough paint)
+  const paint = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const yellow = paint(0xb89a3a), white = paint(0xb8b8b0);
+  for (const x of [-0.12, 0.12]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, laneLen), yellow); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.022, lane.position.z); S.add(m); }
+  const nDash = Math.floor(laneLen / 9);
+  const dashes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.14, 3), white, nDash * 2);
+  { const o = new THREE.Object3D(); let k = 0;
+    for (const x of [-3.5, 3.5]) for (let i = 0; i < nDash; i++) { o.position.set(x, 0.022, lane.position.z + laneLen / 2 - 4 - i * 9); o.rotation.set(-Math.PI / 2, 0, 0); o.updateMatrix(); dashes.setMatrixAt(k++, o.matrix); } }
+  S.add(dashes);
+  // rain puddles: soft-edged, irregular, glassy patches that pick up the neon and the lamps
+  { const R = mulberry(4242);
+    const blob = (seed) => {   // a noisy blob mask: opaque centre fading to ragged edges
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'), r = mulberry(seed);
+      c.fillStyle = '#000'; c.fillRect(0, 0, 256, 256);
+      for (let k = 0; k < 9; k++) {
+        const x = 128 + (r() - 0.5) * 110, y = 128 + (r() - 0.5) * 70, rad = 30 + r() * 60;
+        const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.6, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+      }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; return t;
+    };
+    const masks = [11, 22, 33, 44].map(blob);
+    const mats = masks.map((m) => new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.04, metalness: 0.0, envMapIntensity: 1.6, transparent: true, alphaMap: m, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const geo = new THREE.PlaneGeometry(1, 1);
+    for (let i = 0; i < 46; i++) {
+      const m = new THREE.Mesh(geo, mats[i % 4]); const sz = 1.5 + R() * 4;
+      m.rotation.set(-Math.PI / 2, 0, R() * Math.PI); m.scale.set(sz * 1.6, sz, 1);
+      const onRoad = R() < 0.6, x = onRoad ? (R() - 0.5) * 12 : (R() < 0.5 ? -1 : 1) * (9 + R() * 12);
+      m.position.set(x, 0.024, -36 - R() * (laneLen - 20)); m.receiveShadow = true; S.add(m);
+    }
   }
 
   /* ---------- lamps along the concourse ---------- */
@@ -190,6 +225,11 @@ export function createHub(ctx) {
     add(new THREE.BoxGeometry(D, H, W), mat, sx * (FRONT + D / 2), H / 2, z);
     add(new THREE.BoxGeometry(D * 0.7, H * 0.45, W * 0.75), mat, sx * (FRONT + D * 0.6), H + H * 0.225, z + 2);
     add(new THREE.BoxGeometry(D * 0.35, H * 0.3, W * 0.4), mat, sx * (FRONT + D * 0.7), H * 1.45 + H * 0.15, z - 3);
+    // real rooftops: parapets on every setback, HVAC plant on the lower roof, a water tank and a mast up top
+    const R = mulberry(i * 31 + 7);
+    roofDetail(g, sx * (FRONT + D / 2), H, z, D, W, R, { hvac: { x0: sx * (FRONT + 1.5), x1: sx * (FRONT + D * 0.25 - 1) } });
+    roofDetail(g, sx * (FRONT + D * 0.6), H * 1.45, z + 2, D * 0.7, W * 0.75, R, {});
+    roofDetail(g, sx * (FRONT + D * 0.7), H * 1.75, z - 3, D * 0.35, W * 0.4, R, { tank: true, mast: true });
     // vertical light fins on the facade
     for (const off of [-W / 2 + 1.5, W / 2 - 1.5]) {
       add(new THREE.BoxGeometry(1.2, H, 1.2), darkMetal, sx * (FRONT + 0.4), H / 2, z + off);
@@ -269,7 +309,7 @@ export function createHub(ctx) {
   }
   cities.forEach((c, k) => { c.count = counts[k]; S.add(c); });
   // light haze below the platform
-  const haze = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ color: 0x40124a, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
+  const haze = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ color: 0x2e2026, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
   haze.rotation.x = -Math.PI / 2; haze.position.y = -150; S.add(haze);
 
   /* ---------- flying traffic ---------- */
@@ -308,6 +348,45 @@ export function createHub(ctx) {
 
   bakeEnvironment(ctx, w);
   return w;
+}
+
+/* ---------- rooftop detail: parapet walls, HVAC units, water tanks, masts ---------- */
+let _roofMats = null;
+function roofMats() {
+  return (_roofMats ??= {
+    parapet: new THREE.MeshStandardMaterial({ ...pbrSet('concrete_wall_008', 6, 0.4), color: 0x8a8a90, roughness: 0.9 }),
+    unit: new THREE.MeshStandardMaterial({ ...pbrSet('metal_plate', 2, 1), color: 0x9aa0a8, metalness: 0.7, roughness: 0.45 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x1c1e22, metalness: 0.6, roughness: 0.5 }),
+    tank: new THREE.MeshStandardMaterial({ ...pbrSet('oak_veneer_01', 2, 1), color: 0x5a4434, roughness: 0.85 }),
+  });
+}
+function roofDetail(g, cx, top, cz, d, w, R, { hvac, tank, mast }) {
+  const M = roofMats(), t = 0.35, ph = 1.1;
+  const box = (sx, sy, sz, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  box(d, ph, t, cx, top + ph / 2, cz - w / 2 + t / 2, M.parapet); box(d, ph, t, cx, top + ph / 2, cz + w / 2 - t / 2, M.parapet);
+  box(t, ph, w, cx - d / 2 + t / 2, top + ph / 2, cz, M.parapet); box(t, ph, w, cx + d / 2 - t / 2, top + ph / 2, cz, M.parapet);
+  box(d + 0.2, 0.12, t + 0.15, cx, top + ph, cz - w / 2 + t / 2, M.dark); box(d + 0.2, 0.12, t + 0.15, cx, top + ph, cz + w / 2 - t / 2, M.dark);   // coping
+  if (hvac) {   // a row of condenser units with fan grilles on the low roof facing the street
+    const n = 2 + Math.floor(R() * 3);
+    for (let k = 0; k < n; k++) {
+      const zz = cz - w / 2 + 3 + (k + 0.5) * ((w - 6) / n), xx = (hvac.x0 + hvac.x1) / 2, uw = 2 + R() * 1.5, uh = 1.2 + R() * 0.8;
+      box(2.2, uh, uw, xx, top + uh / 2, zz, M.unit);
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.06, 20), M.dark); fan.position.set(xx, top + uh + 0.03, zz); g.add(fan);
+      box(0.15, 0.3, 0.15, xx - 0.9, top + uh + 0.15, zz - uw / 2 + 0.2, M.dark);
+    }
+  }
+  if (tank) {   // a classic timber water tank on steel legs
+    const tx = cx + (R() - 0.5) * d * 0.4, tz = cz + (R() - 0.5) * w * 0.3;
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.2, 3, 0.2, tx + a * 1.3, top + 1.5, tz + b * 1.3, M.dark);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 3.2, 24), M.tank); body.position.set(tx, top + 4.6, tz); body.castShadow = true; g.add(body);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.0, 1.0, 24), M.dark); cap.position.set(tx, top + 6.7, tz); g.add(cap);
+    for (const y of [3.4, 4.6, 5.8]) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(1.93, 0.04, 4, 32), M.dark); hoop.rotation.x = Math.PI / 2; hoop.position.set(tx, top + y, tz); g.add(hoop); }
+  }
+  if (mast) {   // lattice antenna mast with a red aircraft warning light
+    const mx = cx - d * 0.25, mz = cz + w * 0.2, mh = 8 + R() * 10;
+    box(0.25, mh, 0.25, mx, top + mh / 2, mz, M.dark);
+    for (let y = 2; y < mh; y += 2.5) box(1.2, 0.06, 0.06, mx, top + y, mz, M.dark);
+  }
 }
 
 /* ---------- a real brick factory, assembled from the modular facade kit ---------- */

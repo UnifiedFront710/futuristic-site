@@ -22,9 +22,9 @@ export function skyMaterial(time, palette = {}) {
     uniforms: {
       uTime: time,
       uMoon: { value: MOON_DIR },
-      uHorizon: { value: new THREE.Color(palette.horizon ?? 0x6a1a5a) },
-      uMid: { value: new THREE.Color(palette.mid ?? 0x140a36) },
-      uZenith: { value: new THREE.Color(palette.zenith ?? 0x02030c) },
+      uHorizon: { value: new THREE.Color(palette.horizon ?? 0x3d2a2e) },
+      uMid: { value: new THREE.Color(palette.mid ?? 0x101226) },
+      uZenith: { value: new THREE.Color(palette.zenith ?? 0x020309) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -41,22 +41,22 @@ export function skyMaterial(time, palette = {}) {
         // nebula
         float n = fbm(d * 2.6 + vec3(0.0, 0.0, uTime * 0.004));
         float n2 = fbm(d * 5.5 - vec3(uTime * 0.003));
-        vec3 neb = mix(vec3(0.08, 0.22, 0.75), vec3(0.75, 0.1, 0.55), n2) * pow(n, 3.2) * 1.9;
+        vec3 neb = mix(vec3(0.08, 0.22, 0.75), vec3(0.75, 0.1, 0.55), n2) * pow(n, 3.2) * 0.35;   // faint: city skies wash out the galaxy
         col += neb * smoothstep(0.02, 0.45, h);
         // stars (two layers)
         for (int L = 0; L < 2; L++) {
           float sc = L == 0 ? 260.0 : 520.0;
           vec3 sp = d * sc; vec3 c = floor(sp); float s = hash13(c + float(L) * 71.0);
-          float st = step(L == 0 ? 0.9975 : 0.9965, s);
+          float st = step(L == 0 ? 0.9988 : 0.9985, s);   // only the brightest stars survive the light pollution
           vec3 o = vec3(hash13(c + 1.3), hash13(c + 2.7), hash13(c + 5.1)) * 0.6 + 0.2;
           float dist = length(fract(sp) - o);
           float tw = 0.55 + 0.45 * sin(uTime * (1.5 + s * 3.0) + s * 90.0);
-          col += st * smoothstep(0.22, 0.0, dist) * tw * (L == 0 ? 4.0 : 1.6) * mix(vec3(0.7,0.8,1.0), vec3(1.0,0.85,0.7), hash13(c)) * smoothstep(0.0, 0.18, h);
+          col += st * smoothstep(0.22, 0.0, dist) * tw * (L == 0 ? 2.2 : 0.7) * mix(vec3(0.7,0.8,1.0), vec3(1.0,0.85,0.7), hash13(c)) * smoothstep(0.0, 0.18, h);
         }
         // aurora ribbons
         float au = fbm(vec3(d.x * 1.8 + uTime * 0.01, d.z * 1.8, uTime * 0.03));
         float band = smoothstep(0.12, 0.0, abs(h - 0.32 - (au - 0.5) * 0.35));
-        col += mix(vec3(0.05, 0.9, 0.6), vec3(0.3, 0.4, 1.0), au) * band * au * 0.45;
+        col += mix(vec3(0.05, 0.9, 0.6), vec3(0.3, 0.4, 1.0), au) * band * au * 0.0;   // (aurora off: not plausible over a city)
         // moon + halo
         float m = dot(d, uMoon);
         float disc = smoothstep(0.99955, 0.9997, m);

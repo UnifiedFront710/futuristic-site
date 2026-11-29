@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { skyMaterial, dustMaterial } from '../engine/shaders.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
-export function baseWorld(ctx, { name, palette, fog = 0x0b0720, fogDensity = 0.0055, dust = { color: 0x9fdcff, count: 1200 } } = {}) {
+export function baseWorld(ctx, { name, palette, fog = 0x15131c, fogDensity = 0.0055, dust = { color: 0x9fdcff, count: 1200 } } = {}) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(fog, fogDensity);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), skyMaterial(ctx.time, palette));
