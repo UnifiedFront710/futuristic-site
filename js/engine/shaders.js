@@ -224,6 +224,7 @@ export function buildingMaterial(time, {
   warm = 0xffc27a, cool = 0x6fd8ff, accent = 0xff4fd8, intensity = 1.6, band = 0.0, envMapIntensity = 1.0,
   facade = null, facadeScale = 2, facadeTint = 1.0,
   clad = null, cladTop = 12, cladScale = 2, washTop = null,
+  shopTop = 0,   // > 0: the bottom shopTop meters become a row of shopfronts
 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity });
   m.defines = {};
@@ -236,7 +237,7 @@ export function buildingMaterial(time, {
       uFac: { value: facade?.map ?? null }, uFacN: { value: facade?.normalMap ?? null }, uFacR: { value: facade?.roughnessMap ?? null },
       uFacScale: { value: facadeScale }, uFacTint: { value: facadeTint },
       uClad: { value: clad?.map ?? null }, uCladN: { value: clad?.normalMap ?? null }, uCladR: { value: clad?.roughnessMap ?? null },
-      uCladTop: { value: cladTop }, uCladScale: { value: cladScale }, uWashTop: { value: washTop ?? (clad ? cladTop : 14) },
+      uCladTop: { value: cladTop }, uCladScale: { value: cladScale }, uWashTop: { value: washTop ?? (clad ? cladTop : 14) }, uShopTop: { value: shopTop },
     });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
@@ -248,7 +249,7 @@ export function buildingMaterial(time, {
         vWP = (modelMatrix * bwp).xyz; vWN = normalize(mat3(modelMatrix) * bwn);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWP; varying vec3 vWN; uniform float uTime, uLit, uWI, uBand, uWashTop; uniform vec2 uWin; uniform vec3 uWarm, uCool, uAccent;
+        varying vec3 vWP; varying vec3 vWN; uniform float uTime, uLit, uWI, uBand, uWashTop, uShopTop; uniform vec2 uWin; uniform vec3 uWarm, uCool, uAccent;
         float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
         #ifdef USE_FACADE
           uniform sampler2D uFac, uFacN, uFacR; uniform float uFacScale, uFacTint;
@@ -279,6 +280,37 @@ export function buildingMaterial(time, {
         float inner = (0.5 + 0.5 * bh(id + 9.0)) * blinds * curtain * (0.75 + 0.35 * smoothstep(0.24, 0.8, f.y));
         float bandMask = uBand > 0.0 ? smoothstep(0.475, 0.49, abs(fract(vWP.y / uBand) - 0.5)) * side : 0.0;
 
+        // ---- street-level shopfronts: 6 m bays with display windows and a sign band ----
+        float shop = uShopTop > 0.0 ? step(vWP.y, uShopTop) * side : 0.0;
+        float shopGlass = 0.0, shopFrame = 0.0, signMask = 0.0, shutter = 0.0; vec3 shopLight = vec3(0.0);
+        if (shop > 0.5) {
+          float bx = wuv.x / 6.0, fx = fract(bx), yy = vWP.y;
+          vec2 sid = vec2(floor(bx) + faceSeed * 13.0 + floor(vWP.x * 0.013) * 5.0 + floor(vWP.z * 0.013) * 9.0, 1.0);
+          float inBay = step(0.05, fx) * step(fx, 0.95);
+          float paneZone = inBay * step(0.35, yy) * step(yy, uShopTop - 1.3);
+          float bars = step(abs(fx * 3.0 - floor(fx * 3.0 + 0.5)), 0.015) + step(abs(yy - 3.1), 0.035);   // mullions + transom
+          float open = step(0.3, bh(sid + 1.7));
+          float lightKind = bh(sid + 4.1);
+          vec3 interior = lightKind < 0.45 ? vec3(1.0, 0.78, 0.52) : lightKind < 0.75 ? vec3(0.95, 0.95, 1.0) : lightKind < 0.9 ? vec3(0.6, 0.85, 1.0) : uAccent;
+          // shelves and goods: rows of brighter and darker blocks, brighter near the ceiling
+          float shelf = 0.55 + 0.45 * step(0.12, fract(yy * 1.6));
+          float goods = 0.55 + 0.45 * bh(floor(vec2(fx * 22.0, yy * 5.0)) + sid * 3.0);
+          float grad = 0.7 + 0.5 * smoothstep(0.4, uShopTop - 1.3, yy);
+          shopFrame = paneZone * min(bars, 1.0);
+          shopGlass = paneZone * (1.0 - shopFrame);
+          shutter = shopGlass * (1.0 - open);
+          shopLight = interior * shelf * goods * goods * grad * open * shopGlass * 0.75;
+          // sign band above the window: lit letters on a dark panel
+          float signZone = inBay * step(uShopTop - 1.15, yy) * step(yy, uShopTop - 0.35) * step(0.12, fx) * step(fx, 0.88);
+          signMask = signZone;
+          float letters = step(0.45, bh(floor(vec2(fx * 26.0, (yy - uShopTop) * 5.0)) + sid * 7.0)) * step(0.25, fx) * step(fx, 0.75);
+          float signOn = step(0.25, bh(sid + 8.3)) * (0.85 + 0.15 * step(0.03, bh(vec2(sid.x, floor(uTime * 8.0)))));   // the odd flickering sign
+          vec3 signCol = bh(sid + 2.2) < 0.5 ? uAccent : (bh(sid + 3.3) < 0.5 ? vec3(1.0, 0.45, 0.25) : vec3(1.0, 0.85, 0.5));
+          shopLight += signCol * letters * signZone * signOn * 3.0 + signCol * signZone * signOn * 0.12;
+          // shops replace the regular window grid on this floor
+          winMask = 0.0; frameMask = 0.0; sillMask = 0.0; on = 0.0;
+        }
+
         // which photo surface is this pixel? (podium cladding below, facade above)
         float fmask = 0.0, cmask = 0.0; vec2 fuv = wuv, cuv = wuv;
         #ifdef USE_FACADE
@@ -292,16 +324,24 @@ export function buildingMaterial(time, {
           roughnessFactor = mix(roughnessFactor, texture2D(uCladR, cuv).g, cmask);
           bandMask += smoothstep(0.25, 0.0, abs(vWP.y - uCladTop)) * side;   // neon trim where podium meets tower
         #endif
-        float surf = max(fmask, cmask) * (1.0 - winMask) * (1.0 - frameMask);
+        float surf = max(fmask, cmask) * (1.0 - winMask) * (1.0 - frameMask) * (1.0 - shopGlass - shopFrame) * (1.0 - signMask);
         // window glass: dark and glossy so it mirrors the sky and neon; frames: dark painted steel; sills: stone
+        // glass is softly reflective (roughness 0.28) so it no longer mirrors the sky as bright blue squares
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.015, 0.018, 0.024), winMask);
-        roughnessFactor = mix(roughnessFactor, 0.12, winMask);
+        roughnessFactor = mix(roughnessFactor, 0.28, winMask);
+        // shopfronts: display glass, dark mullions, ribbed steel shutters on closed shops, sign panels
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), shopGlass);
+        roughnessFactor = mix(roughnessFactor, 0.15, shopGlass);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.032, 0.036), shopFrame + signMask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.165, 0.17) * (0.7 + 0.3 * step(0.5, fract(vWP.y * 9.0))), shutter);
+        roughnessFactor = mix(roughnessFactor, 0.55, shutter);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.037, 0.042), frameMask);
         roughnessFactor = mix(roughnessFactor, 0.45, frameMask);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.3, 0.28), sillMask * (1.0 - frameMask) * step(0.5, fmask + cmask));`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 0.0, surf);
-        metalnessFactor = mix(metalnessFactor, 0.25, winMask);
+        metalnessFactor = mix(metalnessFactor, 0.0, winMask);
+        metalnessFactor = mix(metalnessFactor, 0.6, shutter + shopFrame);
         metalnessFactor = mix(metalnessFactor, 0.7, frameMask);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #if defined(USE_FACADE) || defined(USE_CLAD)
@@ -320,10 +360,13 @@ export function buildingMaterial(time, {
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 1.8;
+        totalEmissiveRadiance += wc * (1.0 - on) * winMask * inner * 0.035;   // a dim room behind unlit glass, not just a reflection
+        totalEmissiveRadiance += shopLight;
+        totalEmissiveRadiance += vec3(0.16, 0.165, 0.17) * shutter * 0.6 * (1.0 - smoothstep(0.0, uShopTop, vWP.y));   // streetlight on the shutters
         // night-time light on the walls: warm spill from the street below, a faint sky fill above
         float wash = (1.0 - smoothstep(0.0, uWashTop, vWP.y)) * 0.45 + 0.13;
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.72, 0.5), uAccent, 0.35) * wash * surf;`);
   };
-  m.customProgramCacheKey = () => `bld-${facade ? 'f' : ''}${clad ? 'c' : ''}`;
+  m.customProgramCacheKey = () => `bld2-${facade ? 'f' : ''}${clad ? 'c' : ''}`;
   return m;
 }

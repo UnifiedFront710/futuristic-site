@@ -172,7 +172,7 @@ export function createHub(ctx) {
   };
   const looks = STYLES[ctx.cityStyle] ?? STYLES.downtown;
   const mats = looks.map((L, i) => buildingMaterial(time, { ...palettes[L.p ?? i % 3], metalness: 0.2, roughness: 0.7, lit: L.lit ?? 0.3 + (i % 3) * 0.05, band: 0, win: L.win,
-    facade: L.f.set, facadeScale: L.s ?? L.f.scale, facadeTint: L.tint ?? 1, clad: L.clad?.set ?? null, cladScale: L.cs ?? L.clad?.scale ?? 2, cladTop: L.ct ?? 14, washTop: L.wash ?? 22 }));
+    facade: L.f.set, facadeScale: L.s ?? L.f.scale, facadeTint: L.tint ?? 1, clad: L.clad?.set ?? null, cladScale: L.cs ?? L.clad?.scale ?? 2, cladTop: L.ct ?? 14, washTop: L.wash ?? 22, shopTop: 5.2 }));
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x070a14, metalness: 0.95, roughness: 0.22 });
   w.doors = {};
   DOORS.forEach((d, i) => {
