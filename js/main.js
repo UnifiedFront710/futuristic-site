@@ -27,7 +27,7 @@ function pickQuality(choice) {
   return cores >= 8 ? PRESETS.high : PRESETS.medium;
 }
 
-let saved = 'auto'; try { saved = localStorage.getItem('nexus.quality') || 'auto'; } catch {}
+let saved = 'auto'; try { saved = localStorage.getItem('nexus.quality') || 'auto'; $('#city').value = localStorage.getItem('nexus.city') || 'downtown'; } catch {}
 $('#quality').value = saved;
 if (store.me) $('#callsign').value = store.me;
 
@@ -40,7 +40,7 @@ async function start() {
   store.setMe(name);
   sound.start();   // audio may only begin after a click
   document.activeElement?.blur?.();   // otherwise keys keep going to the callsign box
-  const choice = $('#quality').value; try { localStorage.setItem('nexus.quality', choice); } catch {}
+  const choice = $('#quality').value; try { localStorage.setItem('nexus.quality', choice); localStorage.setItem('nexus.city', $('#city').value); } catch {}
   if (app) { app.player.enabled = true; $('#start').hidden = true; $('#hud').hidden = false; if (!isTouch) app.player.lock(); return; }
   $('#enter').disabled = true; $('#loading').textContent = 'Building the city…';
   await new Promise((r) => setTimeout(r, 30));
@@ -57,7 +57,7 @@ function boot(quality) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.shadowMap.enabled = quality.shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 2500);
-  const ctx = { renderer, camera, quality, time: { value: 0 }, pmrem: new THREE.PMREMGenerator(renderer) };
+  const ctx = { renderer, camera, quality, time: { value: 0 }, pmrem: new THREE.PMREMGenerator(renderer), cityStyle: $('#city').value };
 
   const worlds = { hub: createHub(ctx), command: createCommandCenter(ctx), news: createNewsroom(ctx), loft: createLoft(ctx), foundry: createFoundry(ctx) };
   const post = createPost(renderer, worlds.hub.scene, camera, quality);

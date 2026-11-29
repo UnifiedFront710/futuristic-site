@@ -145,5 +145,7 @@ export function facades() {
     concrete: { set: pbrSet('square_floor_patern_01', 1, 1), scale: 3.5 },
     mosaic:   { set: pbrSet('patterned_brick_wall_03', 1, 1), scale: 4.0 },
     brick:    { set: pbrSet('exterior_wall_cladding_02', 1, 1), scale: 2.0 },
+    slate:    { set: pbrSet('rubber_tiles', 1, 1), scale: 6.0 },          // dark stone/composite panels
+    stone:    { set: pbrSet('square_floor_patern_01', 1, 1), scale: 7.0 }, // ~60 cm limestone blocks
   });
 }

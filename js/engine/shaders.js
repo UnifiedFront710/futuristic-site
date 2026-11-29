@@ -261,17 +261,17 @@ export function buildingMaterial(time, {
         vec2 wuv = an.x > an.z ? vec2(vWP.z, vWP.y) : vec2(vWP.x, vWP.y);
         float faceSeed = an.x > an.z ? sign(vWN.x) * 3.1 : sign(vWN.z) * 7.7;
         vec2 cell = wuv / uWin; vec2 id = floor(cell); vec2 f = fract(cell);
-        float glass = step(0.16, f.x) * step(f.x, 0.84) * step(0.24, f.y) * step(f.y, 0.80);
-        float outer = step(0.12, f.x) * step(f.x, 0.88) * step(0.19, f.y) * step(f.y, 0.85);
+        float glass = step(0.2, f.x) * step(f.x, 0.8) * step(0.24, f.y) * step(f.y, 0.80);
+        float outer = step(0.17, f.x) * step(f.x, 0.83) * step(0.19, f.y) * step(f.y, 0.84);
         float mullion = (1.0 - step(0.012, abs(f.x - 0.5))) * glass;            // vertical divider
         float winMask = glass * side * (1.0 - mullion);
         float frameMask = (outer - glass + mullion) * side;
-        float sillMask = step(0.16, f.y) * step(f.y, 0.19) * step(0.10, f.x) * step(f.x, 0.90) * side;
+        float sillMask = step(0.16, f.y) * step(f.y, 0.19) * step(0.15, f.x) * step(f.x, 0.85) * side;
         float h = bh(id + faceSeed * 11.0 + floor(vWP.x * 0.013) * 5.0 + floor(vWP.z * 0.013) * 9.0);
         float slow = bh(id + floor(uTime * 0.05 + h * 20.0));
         float on = step(1.0 - uLit, h) * step(0.06, slow);
         float hue = bh(id * 1.7 + 3.0);
-        vec3 wc = hue < 0.6 ? uWarm : (hue < 0.92 ? uCool : uAccent);
+        vec3 wc = hue < 0.68 ? uWarm : (hue < 0.96 ? uCool : uAccent);
         // what is in the lit room: blinds, a half-drawn curtain, or open
         float kind = bh(id + 5.0);
         float blinds = kind > 0.55 ? 0.55 + 0.45 * step(0.45, fract(f.y * 18.0)) : 1.0;
@@ -295,7 +295,7 @@ export function buildingMaterial(time, {
         float surf = max(fmask, cmask) * (1.0 - winMask) * (1.0 - frameMask);
         // window glass: dark and glossy so it mirrors the sky and neon; frames: dark painted steel; sills: stone
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.015, 0.018, 0.024), winMask);
-        roughnessFactor = mix(roughnessFactor, 0.03, winMask);
+        roughnessFactor = mix(roughnessFactor, 0.12, winMask);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.037, 0.042), frameMask);
         roughnessFactor = mix(roughnessFactor, 0.45, frameMask);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.3, 0.28), sillMask * (1.0 - frameMask) * step(0.5, fmask + cmask));`)
@@ -321,7 +321,7 @@ export function buildingMaterial(time, {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 1.8;
         // night-time light on the walls: warm spill from the street below, a faint sky fill above
-        float wash = (1.0 - smoothstep(0.0, uWashTop, vWP.y)) * 0.5 + 0.05;
+        float wash = (1.0 - smoothstep(0.0, uWashTop, vWP.y)) * 0.45 + 0.13;
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.72, 0.5), uAccent, 0.35) * wash * surf;`);
   };
   m.customProgramCacheKey = () => `bld-${facade ? 'f' : ''}${clad ? 'c' : ''}`;

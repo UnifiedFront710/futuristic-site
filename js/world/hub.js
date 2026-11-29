@@ -139,24 +139,40 @@ export function createHub(ctx) {
 
   /* ---------- buildings + doors ---------- */
   const palettes = [
-    { color: 0x0b1222, warm: 0xffc27a, cool: 0x6fd8ff, accent: 0x35e0ff },
-    { color: 0x120c22, warm: 0xffa8e8, cool: 0x8a7dff, accent: 0xff4fd8 },
-    { color: 0x0a1418, warm: 0xffd59a, cool: 0x4dffd2, accent: 0x4dffa6 },
+    { color: 0x0b1222, warm: 0xffc98a, cool: 0xdce6ff, accent: 0x35e0ff },
+    { color: 0x120c22, warm: 0xffb978, cool: 0xc8d6ff, accent: 0xff4fd8 },
+    { color: 0x0a1418, warm: 0xffd8a0, cool: 0xe6f0ff, accent: 0x4dffa6 },
+    { color: 0x0b1222, warm: 0xfff0d6, cool: 0xd2e2ff, accent: 0x35e0ff },   // offices: cooler, whiter light
   ];
-  // every tower gets a real-world facade; some have a brick podium at street level
+  // every tower gets a real-world facade. Two city styles (chosen on the start screen):
+  //  downtown: pale-stone and dark-panel offices among brick apartment blocks
+  //  podiums:  tile, concrete and stone towers on older brick podiums
   const FC = facades();
-  const looks = [
-    { f: FC.tiles, clad: FC.brick, win: [2.0, 3.4] },
-    { f: FC.oldBrick, win: [2.6, 3.6] },
-    { f: FC.concrete, clad: FC.oldBrick, win: [2.2, 3.5] },
-    { f: FC.mosaic, clad: FC.brick, win: [2.4, 3.4] },
-    { f: FC.brick, win: [2.4, 3.3] },
-    { f: FC.tiles, clad: FC.oldBrick, win: [1.9, 3.4] },
-    { f: FC.oldBrick, clad: FC.concrete, win: [2.8, 3.8] },
-    { f: FC.concrete, clad: FC.brick, win: [2.0, 3.5] },
-  ];
-  const mats = looks.map((L, i) => buildingMaterial(time, { ...palettes[i % 3], metalness: 0.2, roughness: 0.7, lit: 0.3 + (i % 3) * 0.05, band: 0, win: L.win,
-    facade: L.f.set, facadeScale: L.f.scale, clad: L.clad?.set ?? null, cladScale: L.clad?.scale ?? 2, cladTop: 14, washTop: 22 }));
+  const STYLES = {
+    downtown: [
+      { f: FC.stone, clad: FC.concrete, win: [3.4, 3.8], lit: 0.45, p: 3, cs: 4.5 },
+      { f: FC.oldBrick, clad: FC.stone, win: [2.6, 3.4], lit: 0.3 },
+      { f: FC.brick, clad: FC.stone, win: [2.8, 3.5], lit: 0.34, s: 1.7, ct: 7.5 },
+      { f: FC.brick, win: [2.6, 3.4] },
+      { f: FC.slate, clad: FC.stone, win: [3.6, 3.8], lit: 0.42, tint: 2.2, p: 3 },
+      { f: FC.tiles, clad: FC.oldBrick, win: [2.6, 3.4], lit: 0.32 },
+      { f: FC.oldBrick, clad: FC.stone, win: [2.8, 3.5], lit: 0.28, tint: 1.1 },
+      { f: FC.concrete, clad: FC.brick, win: [3.2, 3.6], lit: 0.4, s: 4.5, p: 3 },
+    ],
+    podiums: [
+      { f: FC.tiles, clad: FC.oldBrick, win: [2.8, 3.5], lit: 0.38 },
+      { f: FC.concrete, clad: FC.brick, win: [2.6, 3.5], lit: 0.32, s: 4.5 },
+      { f: FC.oldBrick, clad: FC.stone, win: [3.0, 3.6], lit: 0.3 },
+      { f: FC.tiles, win: [2.6, 3.4] },
+      { f: FC.stone, clad: FC.oldBrick, win: [2.6, 3.4], lit: 0.34, tint: 0.95 },
+      { f: FC.brick, clad: FC.stone, win: [2.8, 3.5], lit: 0.28 },
+      { f: FC.tiles, clad: FC.brick, win: [3.0, 3.6], lit: 0.4, s: 3.4, tint: 0.9 },
+      { f: FC.concrete, clad: FC.oldBrick, win: [2.6, 3.5], lit: 0.34, s: 4.5 },
+    ],
+  };
+  const looks = STYLES[ctx.cityStyle] ?? STYLES.downtown;
+  const mats = looks.map((L, i) => buildingMaterial(time, { ...palettes[L.p ?? i % 3], metalness: 0.2, roughness: 0.7, lit: L.lit ?? 0.3 + (i % 3) * 0.05, band: 0, win: L.win,
+    facade: L.f.set, facadeScale: L.s ?? L.f.scale, facadeTint: L.tint ?? 1, clad: L.clad?.set ?? null, cladScale: L.cs ?? L.clad?.scale ?? 2, cladTop: L.ct ?? 14, washTop: L.wash ?? 22 }));
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x070a14, metalness: 0.95, roughness: 0.22 });
   w.doors = {};
   DOORS.forEach((d, i) => {
