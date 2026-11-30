@@ -251,6 +251,7 @@ export function buildingMaterial(time, {
       .replace('#include <common>', `#include <common>
         varying vec3 vWP; varying vec3 vWN; uniform float uTime, uLit, uWI, uBand, uWashTop, uShopTop; uniform vec2 uWin; uniform vec3 uWarm, uCool, uAccent;
         float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+        ${NOISE}
         #ifdef USE_FACADE
           uniform sampler2D uFac, uFacN, uFacR; uniform float uFacScale, uFacTint;
         #endif
@@ -262,12 +263,12 @@ export function buildingMaterial(time, {
         vec2 wuv = an.x > an.z ? vec2(vWP.z, vWP.y) : vec2(vWP.x, vWP.y);
         float faceSeed = an.x > an.z ? sign(vWN.x) * 3.1 : sign(vWN.z) * 7.7;
         vec2 cell = wuv / uWin; vec2 id = floor(cell); vec2 f = fract(cell);
-        float glass = step(0.2, f.x) * step(f.x, 0.8) * step(0.24, f.y) * step(f.y, 0.80);
-        float outer = step(0.17, f.x) * step(f.x, 0.83) * step(0.19, f.y) * step(f.y, 0.84);
+        float glass = step(0.2, f.x) * step(f.x, 0.8) * step(0.26, f.y) * step(f.y, 0.82);
+        float outer = step(0.17, f.x) * step(f.x, 0.83) * step(0.22, f.y) * step(f.y, 0.86);
         float mullion = (1.0 - step(0.012, abs(f.x - 0.5))) * glass;            // vertical divider
         float winMask = glass * side * (1.0 - mullion);
         float frameMask = (outer - glass + mullion) * side;
-        float sillMask = step(0.16, f.y) * step(f.y, 0.19) * step(0.15, f.x) * step(f.x, 0.85) * side;
+        float sillMask = step(0.19, f.y) * step(f.y, 0.22) * step(0.15, f.x) * step(f.x, 0.85) * side;
         float h = bh(id + faceSeed * 11.0 + floor(vWP.x * 0.013) * 5.0 + floor(vWP.z * 0.013) * 9.0);
         float slow = bh(id + floor(uTime * 0.05 + h * 20.0));
         float on = step(1.0 - uLit, h) * step(0.06, slow);
@@ -315,7 +316,9 @@ export function buildingMaterial(time, {
         float fmask = 0.0, cmask = 0.0; vec2 fuv = wuv, cuv = wuv;
         #ifdef USE_FACADE
           fmask = side; fuv = wuv / uFacScale;
-          diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uFac, fuv).rgb * uFacTint, fmask);
+          float tileMix = smoothstep(0.35, 0.65, vnoise(vec3(wuv * 0.07, faceSeed)));
+          vec3 facA = texture2D(uFac, fuv).rgb, facB = texture2D(uFac, fuv * 0.43 + vec2(0.31, 0.17)).rgb;
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(facA, facB, tileMix) * uFacTint, fmask);
           roughnessFactor = mix(roughnessFactor, texture2D(uFacR, fuv).g, fmask);
         #endif
         #ifdef USE_CLAD
@@ -325,6 +328,24 @@ export function buildingMaterial(time, {
           bandMask += smoothstep(0.25, 0.0, abs(vWP.y - uCladTop)) * side;   // neon trim where podium meets tower
         #endif
         float surf = max(fmask, cmask) * (1.0 - winMask) * (1.0 - frameMask) * (1.0 - shopGlass - shopFrame) * (1.0 - signMask);
+        // ---- weathering: big soft patches of grime and colour shift, plus rain streaks below each sill ----
+        float grime = vnoise(vWP * vec3(0.045, 0.02, 0.045)) * 0.65 + vnoise(vWP * 0.35) * 0.35;
+        diffuseColor.rgb *= mix(1.0, mix(0.68, 1.12, grime), surf);
+        diffuseColor.rgb *= mix(1.0, 0.93 + 0.1 * vnoise(vec3(id * 0.37, faceSeed)), surf);          // floor-to-floor tonal variation
+        float underSill = step(f.y, 0.16) * step(0.22, f.x) * step(f.x, 0.78) * (1.0 - shop);
+        float streak = underSill * (1.0 - smoothstep(0.0, 0.16, 0.16 - f.y) * 0.6) * smoothstep(0.35, 0.8, vnoise(vec3(wuv.x * 9.0, id.y * 3.1, faceSeed)));
+        diffuseColor.rgb *= 1.0 - 0.38 * streak * surf;
+        roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, streak * surf);
+        // ---- floor-slab ledge at the base of every storey (relief, set by the window grid) ----
+        float ledge = (1.0 - step(0.12, f.y)) * side * (1.0 - shop) * step(0.5, fmask + cmask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.35 + vec3(0.2, 0.195, 0.185), ledge);   // pale cast-stone banding
+        // ---- pilasters: a stone pier every third window bay, running the full height ----
+        float bay = mod(id.x + floor(faceSeed * 3.0), 3.0);
+        float pier = (bay < 0.5 ? (1.0 - step(0.13, f.x)) : 0.0) * side * (1.0 - shop) * step(0.5, fmask + cmask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.4 + vec3(0.17, 0.165, 0.158), pier);
+        roughnessFactor = mix(roughnessFactor, 0.75, pier);
+        ledge = max(ledge, pier);
+        roughnessFactor = mix(roughnessFactor, 0.8, ledge);
         // window glass: dark and glossy so it mirrors the sky and neon; frames: dark painted steel; sills: stone
         // glass is softly reflective (roughness 0.28) so it no longer mirrors the sky as bright blue squares
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.015, 0.018, 0.024), winMask);
@@ -345,7 +366,7 @@ export function buildingMaterial(time, {
         metalnessFactor = mix(metalnessFactor, 0.7, frameMask);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #if defined(USE_FACADE) || defined(USE_CLAD)
-          if (surf > 0.5) {
+          if (surf > 0.5 || ledge > 0.5) {
             vec3 tn = vec3(0.0, 0.0, 1.0);
             #ifdef USE_FACADE
               if (fmask > 0.5) tn = texture2D(uFacN, fuv).xyz * 2.0 - 1.0;
@@ -353,6 +374,11 @@ export function buildingMaterial(time, {
             #ifdef USE_CLAD
               if (cmask > 0.5) tn = texture2D(uCladN, cuv).xyz * 2.0 - 1.0;
             #endif
+            tn.xy *= 1.6;   // stronger relief so the material still reads from far below
+            float lip = (1.0 - step(0.12, f.y)) * (smoothstep(0.08, 0.12, f.y) - smoothstep(0.035, 0.0, f.y));
+            tn.y += lip * 1.6;
+            float edgeX = (1.0 - step(0.13, f.x)) * (smoothstep(0.09, 0.13, f.x) - smoothstep(0.035, 0.0, f.x)) * step(bay, 0.5);
+            tn.x += edgeX * 1.6;
             vec3 T = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
             vec3 wn = normalize(T * tn.x + vec3(0.0, 1.0, 0.0) * tn.y + normalize(vWN) * tn.z);
             normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
@@ -362,9 +388,11 @@ export function buildingMaterial(time, {
         totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 0.9;
         totalEmissiveRadiance += wc * (1.0 - on) * winMask * inner * 0.035;   // a dim room behind unlit glass, not just a reflection
         totalEmissiveRadiance += shopLight;
+        float dGlass = max(abs(f.x - 0.5) - 0.3, abs(f.y - 0.52) - 0.28);
+        totalEmissiveRadiance += wc * on * uWI * 0.09 * exp(-max(dGlass, 0.0) * 22.0) * surf;   // warm spill around lit windows
         totalEmissiveRadiance += vec3(0.16, 0.165, 0.17) * shutter * 0.6 * (1.0 - smoothstep(0.0, uShopTop, vWP.y));   // streetlight on the shutters
         // night-time light on the walls: warm spill from the street below, a faint sky fill above
-        float wash = (1.0 - smoothstep(0.0, uWashTop, vWP.y)) * 0.45 + 0.13;
+        float wash = (1.0 - smoothstep(0.0, uWashTop, vWP.y)) * 0.45 + 0.13 + 0.2 * smoothstep(25.0, 120.0, vWP.y);   // city glow reaches the upper floors
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.72, 0.5), uAccent, 0.35) * wash * surf;`);
   };
   m.customProgramCacheKey = () => `bld2-${facade ? 'f' : ''}${clad ? 'c' : ''}`;
