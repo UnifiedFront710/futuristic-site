@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { baseWorld, bakeEnvironment, emissive, addFloorGlow } from './common.js';
 import { addWetRoad, addGroundFog } from './weather.js';
 import { buildSpire } from './spire.js';
+import { addPeople } from './people.js';
 import { buildingMaterial, hologramMaterial, energyDoorMaterial, flowLineMaterial, ringDecalMaterial, beamMaterial, MOON_DIR } from '../engine/shaders.js';
 import { panelFloor, glowTexture, signTexture, pbrSet, facades } from '../engine/textures.js';
 
@@ -372,6 +373,10 @@ export function createHub(ctx) {
     }
     cars.instanceMatrix.needsUpdate = true;
   });
+
+  /* ---------- people: strolling the sidewalks, window shopping, circling the plaza, at the café ---------- */
+  addPeople(ctx, w, S, { count: quality.people, lanes: [-19.5, -12.5, 12.5, 19.5], zMin: END_Z + 6, zMax: -36, plazaR: 30,
+    seats: [[10, 23.2, Math.PI * 0.95], [17.5, 25.7, Math.PI * 0.6], [11.5, 27.7, Math.PI * 1.2]] });
 
   /* ---------- bounds & spawns ---------- */
   w.bounds.push({ type: 'circle', x: 0, z: 0, r: PLAZA_R + 3.5 });
