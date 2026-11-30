@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { baseWorld, bakeEnvironment, emissive, addFloorGlow } from './common.js';
+import { addWetRoad, addGroundFog } from './weather.js';
 import { buildingMaterial, hologramMaterial, energyDoorMaterial, flowLineMaterial, ringDecalMaterial, beamMaterial, MOON_DIR } from '../engine/shaders.js';
 import { panelFloor, glowTexture, signTexture, pbrSet, facades } from '../engine/textures.js';
 
@@ -162,6 +163,11 @@ export function createHub(ctx) {
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x) > 5 ? 0.28 : 0.1, laneLen), flowLineMaterial(time, { color: c, speed: sp, density: laneLen / 14, base: Math.abs(x) > 5 ? 0.6 : 0.15 }));
     strip.rotation.x = -Math.PI / 2; strip.position.set(x, 0.03, lane.position.z); S.add(strip);
   }
+
+  // after the rain: a mirror-wet road (High/Ultra) and mist drifting along the street
+  if (quality.reflections) addWetRoad(ctx, S, { width: 14, length: laneLen, z: lane.position.z, normalMap: asphalt.normalMap });
+  if (quality.fog) addGroundFog(ctx, S, { width: 48, length: laneLen + 30, z: lane.position.z - 10, density: 0.13 * quality.fog });
+  if (quality.fog) addGroundFog(ctx, S, { width: 80, length: 80, z: 0, layers: 3, density: 0.09 * quality.fog });
 
   // granite curbs along both edges of the road
   const curbMat = new THREE.MeshStandardMaterial({ ...pbrSet('concrete_wall_008', laneLen / 2.7, 0.1), color: 0x9a9aa0, roughness: 0.75 });
