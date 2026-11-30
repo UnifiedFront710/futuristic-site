@@ -278,7 +278,34 @@ export function buildingMaterial(time, {
         float kind = bh(id + 5.0);
         float blinds = kind > 0.55 ? 0.55 + 0.45 * step(0.45, fract(f.y * 18.0)) : 1.0;
         float curtain = kind < 0.2 ? step(0.5, f.x) * 0.75 + 0.25 : 1.0;
-        float inner = (0.5 + 0.5 * bh(id + 9.0)) * blinds * curtain * (0.75 + 0.35 * smoothstep(0.24, 0.8, f.y));
+        float inner = (0.55 + 0.45 * bh(id + 9.0)) * blinds * curtain;
+        // ---- interior mapping: trace a ray into a real room behind each window ----
+        // room = this window cell's width x storey height x 4 m deep; walls, floor, a lit ceiling, furniture
+        vec3 Nn = an.x > an.z ? vec3(sign(vWN.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(vWN.z));
+        vec3 Tt = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+        vec3 rd = normalize(vWP - cameraPosition);
+        float dT = dot(rd, Tt), dB = rd.y, dN = max(dot(rd, -Nn), 0.06);
+        float Wr = uWin.x, Hr = uWin.y, Dr = 4.0, px = f.x * Wr, py = f.y * Hr;
+        float tx = dT > 0.0 ? (Wr - px) / dT : -px / min(dT, -1e-4);
+        float ty = dB > 0.0 ? (Hr - py) / dB : -py / min(dB, -1e-4);
+        float tz = Dr / dN, tt = min(min(tx, ty), tz);
+        vec3 hit = vec3(px + dT * tt, py + dB * tt, dN * tt);
+        float rr = bh(id + 17.0);
+        vec3 wallT = rr < 0.4 ? vec3(0.9, 0.8, 0.68) : rr < 0.75 ? vec3(0.78, 0.8, 0.86) : vec3(0.85, 0.72, 0.66);
+        vec3 roomCol;
+        if (tt == tz) {                                   // back wall, with a sofa/desk and maybe a picture
+          vec2 q = hit.xy / vec2(Wr, Hr);
+          roomCol = wallT * 0.8;
+          float fx0 = 0.1 + 0.3 * bh(id + 21.0);
+          float furn = step(q.y, 0.3 + 0.12 * bh(id + 22.0)) * step(fx0, q.x) * step(q.x, fx0 + 0.45);
+          roomCol *= 1.0 - 0.6 * furn;
+          float art = step(0.45, q.y) * step(q.y, 0.68) * step(0.58, q.x) * step(q.x, 0.82) * step(0.45, bh(id + 23.0));
+          roomCol = mix(roomCol, vec3(0.35, 0.3, 0.26) * (0.6 + 0.8 * bh(id + 24.0)), art * 0.8);
+        } else if (tt == ty) {
+          if (dB < 0.0) roomCol = vec3(0.32, 0.25, 0.19) * (0.8 + 0.4 * step(0.5, fract(hit.x * 1.2)));   // floorboards
+          else roomCol = vec3(1.0) * (0.6 + 0.9 * smoothstep(0.6, 0.0, length(vec2(hit.x / Wr, hit.z / Dr) - vec2(0.5, 0.55))));   // ceiling light
+        } else roomCol = wallT * 0.62;                   // side walls
+        roomCol *= 1.0 - 0.45 * hit.z / Dr;              // the back of the room is dimmer
         float bandMask = uBand > 0.0 ? smoothstep(0.475, 0.49, abs(fract(vWP.y / uBand) - 0.5)) * side : 0.0;
 
         // ---- street-level shopfronts: 6 m bays with display windows and a sign band ----
@@ -295,12 +322,12 @@ export function buildingMaterial(time, {
           vec3 interior = lightKind < 0.45 ? vec3(1.0, 0.78, 0.52) : lightKind < 0.75 ? vec3(0.95, 0.95, 1.0) : lightKind < 0.9 ? vec3(0.6, 0.85, 1.0) : uAccent;
           // shelves and goods: rows of brighter and darker blocks, brighter near the ceiling
           float shelf = 0.55 + 0.45 * step(0.12, fract(yy * 1.6));
-          float goods = 0.55 + 0.45 * bh(floor(vec2(fx * 22.0, yy * 5.0)) + sid * 3.0);
+          float goods = 0.62 + 0.3 * bh(floor(vec2(fx * 60.0, yy * 11.0)) + sid * 3.0) * step(0.2, fract(yy * 1.6));   // small items on shelves
           float grad = 0.7 + 0.5 * smoothstep(0.4, uShopTop - 1.3, yy);
           shopFrame = paneZone * min(bars, 1.0);
           shopGlass = paneZone * (1.0 - shopFrame);
           shutter = shopGlass * (1.0 - open);
-          shopLight = interior * shelf * goods * goods * grad * open * shopGlass * 0.75;
+          shopLight = interior * shelf * goods * grad * open * shopGlass * 0.5 * (0.55 + 0.45 * smoothstep(0.0, 0.5, abs(fx - 0.5)) );
           // sign band above the window: lit letters on a dark panel
           float signZone = inBay * step(uShopTop - 1.15, yy) * step(yy, uShopTop - 0.35) * step(0.12, fx) * step(fx, 0.88);
           signMask = signZone;
@@ -385,8 +412,8 @@ export function buildingMaterial(time, {
           }
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += wc * on * winMask * inner * uWI + uAccent * bandMask * 0.9;
-        totalEmissiveRadiance += wc * (1.0 - on) * winMask * inner * 0.035;   // a dim room behind unlit glass, not just a reflection
+        totalEmissiveRadiance += wc * roomCol * on * winMask * inner * uWI * 1.25 + uAccent * bandMask * 0.9;
+        totalEmissiveRadiance += wc * roomCol * (1.0 - on) * winMask * inner * 0.04;   // a dim room behind unlit glass, not just a reflection
         totalEmissiveRadiance += shopLight;
         float dGlass = max(abs(f.x - 0.5) - 0.3, abs(f.y - 0.52) - 0.28);
         totalEmissiveRadiance += wc * on * uWI * 0.09 * exp(-max(dGlass, 0.0) * 22.0) * surf;   // warm spill around lit windows
