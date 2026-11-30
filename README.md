@@ -4,7 +4,8 @@ An explorable 3D city in the browser. You spawn in the **Central Plaza**, walk t
 
 - **Command Nexus**: read your inbox and the public channel on giant curved screens, then reply from the comms terminal.
 - **Prism Newsroom**: wall-sized screens for World, USA and Markets, with a ticker band around the room.
-- **Sectors 03–08**: sealed for now, ready for new spaces.
+- **The Spire**: a glass curtain-wall skyscraper with an external glass elevator. Halfway up the track splits: stay on the mast or take the spiral around the tower to the Sky Deck at 350 m.
+- **Sectors 05–08**: sealed for now, ready for new spaces.
 
 ## Run it locally
 

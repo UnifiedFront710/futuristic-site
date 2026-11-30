@@ -12,12 +12,12 @@ export class Player {
     this.yaw = 0; this.pitch = 0; this.vy = 0; this.grounded = true;
     this.bob = 0; this.land = 0; this.enabled = false; this.locked = false;
     this.keys = new Set(); this.touchMove = new THREE.Vector2(); this.sprintTouch = false;
-    this.world = null; this.baseFov = camera.fov;
+    this.world = null; this.baseFov = camera.fov; this.groundY = 0; this.riding = false;
     this.onInteract = null; this.onLockChange = null;
     this.#bind();
   }
 
-  place({ pos, yaw = 0 }) { this.pos.set(pos[0], 0, pos[2]); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.vy = 0; }
+  place({ pos, yaw = 0 }) { this.groundY = 0; this.riding = false; this.pos.set(pos[0], 0, pos[2]); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.vy = 0; }
 
   #bind() {
     addEventListener('keydown', (e) => {
@@ -65,6 +65,12 @@ export class Player {
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
   update(dt, colliders, bounds) {
+    if (this.riding) {   // in a vehicle: the vehicle moves us; we can still look around
+      this.camera.position.set(this.pos.x, this.pos.y + EYE, this.pos.z);
+      this.camera.rotation.set(this.pitch, this.yaw, 0);
+      this.camera.fov += (this.baseFov - this.camera.fov) * Math.min(1, dt * 4); this.camera.updateProjectionMatrix();
+      this.speed = 0; this.grounded = true; return;
+    }
     const k = this.keys, on = this.enabled;
     let ix = 0, iz = 0;
     if (on) {
@@ -84,7 +90,7 @@ export class Player {
     if (on && this.grounded && (k.has('Space') || this.jumpQueued)) { this.vy = JUMP; this.grounded = false; }
     this.jumpQueued = false;
     this.vy -= GRAVITY * dt; this.pos.y += this.vy * dt;
-    if (this.pos.y <= 0) { if (!this.grounded && this.vy < -3) { this.land = Math.min(1, -this.vy / 12); this.onLand?.(this.land); } this.pos.y = 0; this.vy = 0; this.grounded = true; }
+    if (this.pos.y <= this.groundY) { if (!this.grounded && this.vy < -3) { this.land = Math.min(1, -this.vy / 12); this.onLand?.(this.land); } this.pos.y = this.groundY; this.vy = 0; this.grounded = true; }
 
     // move with sliding against bounds, then push out of obstacles
     const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;

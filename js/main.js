@@ -57,13 +57,14 @@ function boot(quality) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.shadowMap.enabled = quality.shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 2500);
-  const ctx = { renderer, camera, quality, time: { value: 0 }, pmrem: new THREE.PMREMGenerator(renderer), cityStyle: $('#city').value };
+  const ctx = { ui: null, player: null, renderer, camera, quality, time: { value: 0 }, pmrem: new THREE.PMREMGenerator(renderer), cityStyle: $('#city').value };
 
   const worlds = { hub: createHub(ctx), command: createCommandCenter(ctx), news: createNewsroom(ctx), loft: createLoft(ctx), foundry: createFoundry(ctx) };
   const post = createPost(renderer, worlds.hub.scene, camera, quality);
   post.bloom.strength = quality.bloom;
   const player = new Player(camera, canvas);
   const ui = new UI();
+  ctx.player = player; ctx.ui = ui;
   let current = worlds.hub, focus = null, transitioning = false;
   player.place(current.spawns.default);
   for (const w of Object.values(worlds)) renderer.compile(w.scene, camera);   // avoid hitches on first entry
@@ -80,9 +81,10 @@ function boot(quality) {
   };
 
   player.onInteract = () => {
-    if (!focus || ui.isOpen || transitioning) return;
+    if (!focus || ui.isOpen || transitioning || player.riding) return;
     const a = focus.action;
     if (a.type === 'goto') go(a.world, a.spawn);
+    else if (a.type === 'call') a.fn();
     else if (a.type === 'toast') ui.toast(a.text);
     else if (a.type === 'ui') {
       player.enabled = false; player.unlock();
@@ -90,6 +92,11 @@ function boot(quality) {
     }
   };
   player.onLand = (s) => sound.land(s);
+  // elevator route choice: keys 1/2 or the on-screen buttons
+  const pick = (which) => worlds.hub.spire?.choose(which);
+  addEventListener('keydown', (e) => { if (worlds.hub.spire?.state !== 'choice') return; if (e.code === 'Digit1') pick('straight'); if (e.code === 'Digit2') pick('spiral'); });
+  document.getElementById('ride-straight').addEventListener('click', () => pick('straight'));
+  document.getElementById('ride-spiral').addEventListener('click', () => pick('spiral'));
   addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.target.closest?.('input, textarea, select')) ui.toast(sound.toggle() ? 'Sound off (M)' : 'Sound on (M)'); });
   ui.onClose = () => { player.enabled = true; if (!isTouch) player.lock(); };
   player.onLockChange = (locked) => { $('#paused').hidden = locked || isTouch || ui.isOpen || !player.enabled; };
@@ -115,6 +122,7 @@ function boot(quality) {
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
     let best = null, bestScore = Infinity;
     for (const it of current.interactables) {
+      if (Math.abs(it.pos.y - (player.pos.y + 1.7)) > 4) continue;   // on a different level
       const dx = it.pos.x - player.pos.x, dz = it.pos.z - player.pos.z, d = Math.hypot(dx, dz);
       if (d > it.radius) continue;
       const facing = d < 1.5 ? 1 : (dx * fwd.x + dz * fwd.z) / d;
@@ -122,7 +130,7 @@ function boot(quality) {
       const score = d - facing * 2; if (score < bestScore) { bestScore = score; best = it; }
     }
     focus = best;
-    ui.prompt(!ui.isOpen && !transitioning && player.enabled && focus ? focus.label : '', focus?.locked);
+    ui.prompt(!ui.isOpen && !transitioning && player.enabled && !player.riding && focus ? focus.label : '', focus?.locked);
     ui.location(current.locate(player.pos));
 
     post.render(t);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { baseWorld, bakeEnvironment, emissive, addFloorGlow } from './common.js';
 import { addWetRoad, addGroundFog } from './weather.js';
+import { buildSpire } from './spire.js';
 import { buildingMaterial, hologramMaterial, energyDoorMaterial, flowLineMaterial, ringDecalMaterial, beamMaterial, MOON_DIR } from '../engine/shaders.js';
 import { panelFloor, glowTexture, signTexture, pbrSet, facades } from '../engine/textures.js';
 
@@ -38,7 +39,7 @@ export function createHub(ctx) {
     moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.6; moon.shadow.radius = 3;
   }
   S.add(moon, moon.target);
-  w.updaters.push((t, dt, cam) => { moon.target.position.set(cam.position.x, 0, cam.position.z); moon.position.copy(moon.target.position).addScaledVector(MOON_DIR, 200); });
+  w.updaters.push((t, dt, cam) => { S.fog.density = THREE.MathUtils.lerp(0.0032, 0.0013, THREE.MathUtils.smoothstep(cam.position.y, 20, 200)); moon.target.position.set(cam.position.x, cam.position.y > 60 ? cam.position.y - 2 : 0, cam.position.z); /* shadows follow you up the Spire */ moon.position.copy(moon.target.position).addScaledVector(MOON_DIR, 200); });
 
   /* ---------- ground: elevated platform over the city ---------- */
   const tiles = panelFloor({ tiles: 4, base: [13, 16, 27], seed: 11, quality: quality.name });
@@ -324,18 +325,12 @@ export function createHub(ctx) {
     }
   });
 
-  /* ---------- the Spire at the end ---------- */
-  const spire = new THREE.Group(); spire.position.set(0, 0, END_Z - 40); S.add(spire);
-  const sMat = buildingMaterial(time, { color: 0x0b0f20, lit: 0.55, win: [1.6, 2.6], band: 9, accent: 0x35e0ff, metalness: 0.3, roughness: 0.6, facade: FC.tiles.set, facadeScale: 2.5, washTop: 40 });
-  const tiers = [[26, 40], [20, 70], [14, 100], [8, 140]];
-  let y = 0; tiers.forEach(([r, h], i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 8), sMat); m.position.y = y + h / 2; m.castShadow = true; spire.add(m); y += h;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.88, 0.25, 8, 64), emissive(i % 2 ? 0xff4fd8 : 0x35e0ff, 6)); ring.rotation.x = Math.PI / 2; ring.position.y = y; spire.add(ring); });
-  const needle = new THREE.Mesh(new THREE.ConeGeometry(3, 60, 8), sMat); needle.position.y = y + 30; spire.add(needle);
-  const skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 1.2, 600, 32, 1, true), beamMaterial(time, { color: 0x6fd8ff, intensity: 1.4 }));
-  skyBeam.position.y = y + 60 + 300; spire.add(skyBeam);
+  /* ---------- the Spire at the end: glass tower, elevator and Sky Deck ---------- */
+  const rideBox = () => document.getElementById('ride');
+  buildSpire(ctx, w, S, { center: new THREE.Vector3(0, 0, END_Z - 40), onRideState: (msg, choice) => {
+    const r = rideBox(); r.hidden = !msg; document.getElementById('ride-msg').textContent = msg || ''; document.getElementById('ride-choice').hidden = !choice;
+  } });
   const gate = new THREE.Mesh(new THREE.TorusGeometry(16, 0.6, 12, 96, Math.PI), emissive(0x35e0ff, 5)); gate.position.set(0, 0, END_Z - 6); S.add(gate);
-  const gateHolo = new THREE.Mesh(new THREE.CircleGeometry(15.4, 64, 0, Math.PI), hologramMaterial(time, { color: 0x35e0ff, intensity: 0.6, opacity: 0.5 })); gateHolo.position.copy(gate.position); S.add(gateHolo);
-  w.updaters.push((t) => { needle.rotation.y = t * 0.1; });
 
   /* ---------- skyline below and around ---------- */
   // three mixed districts so the skyline looks built, not generated
@@ -381,13 +376,15 @@ export function createHub(ctx) {
   /* ---------- bounds & spawns ---------- */
   w.bounds.push({ type: 'circle', x: 0, z: 0, r: PLAZA_R + 3.5 });
   w.bounds.push({ type: 'box', minX: -FRONT + 0.5, maxX: FRONT - 0.5, minZ: END_Z, maxZ: -20 });
+  w.bounds.push({ type: 'box', minX: -4, maxX: 4, minZ: END_Z - 6.4, maxZ: END_Z + 1 });   // walk under the arch to the elevator
   w.spawns.default = { pos: [0, 0, 22], yaw: 0 };
-  w.locate = (p) => (Math.hypot(p.x, p.z) < PLAZA_R ? 'Central Plaza' : 'Grand Concourse');
+  w.locate = (p) => (p.y > 300 ? 'Sky Deck · 350 m' : ctx.player?.riding ? 'Spire Elevator' : Math.hypot(p.x, p.z) < PLAZA_R ? 'Central Plaza' : Math.abs(p.z - (END_Z - 4)) < 5 ? 'Spire Station' : 'Grand Concourse');
 
   // animate doors when approached
   w.updaters.push((t, dt, cam) => {
     for (const it of w.interactables) {
       const near = !it.locked && it.pos.distanceTo(cam.position) < 9 ? 1 : 0;
+      if (!it.door) continue;
       const u = it.door.uniforms.uOpen; u.value += (near * 0.6 - u.value) * Math.min(1, dt * 4);
     }
   });
