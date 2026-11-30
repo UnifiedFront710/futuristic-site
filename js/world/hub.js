@@ -166,8 +166,8 @@ export function createHub(ctx) {
 
   // after the rain: a mirror-wet road (High/Ultra) and mist drifting along the street
   if (quality.reflections) addWetRoad(ctx, S, { width: 14, length: laneLen, z: lane.position.z, normalMap: asphalt.normalMap });
-  if (quality.fog) addGroundFog(ctx, S, { width: 48, length: laneLen + 30, z: lane.position.z - 10, density: 0.13 * quality.fog });
-  if (quality.fog) addGroundFog(ctx, S, { width: 80, length: 80, z: 0, layers: 3, density: 0.09 * quality.fog });
+  if (quality.fog) addGroundFog(ctx, S, { width: 48, length: laneLen + 30, z: lane.position.z - 10, density: 0.2 * quality.fog });
+  if (quality.fog) addGroundFog(ctx, S, { width: 80, length: 80, z: 0, layers: 3, density: 0.14 * quality.fog });
 
   // granite curbs along both edges of the road
   const curbMat = new THREE.MeshStandardMaterial({ ...pbrSet('concrete_wall_008', laneLen / 2.7, 0.1), color: 0x9a9aa0, roughness: 0.75 });
